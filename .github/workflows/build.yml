@@ -11,7 +11,7 @@ on:
         description: SDK to build (select a release tag to publish)
         type: choice
         # List the canonical targets first, then any aliases.
-        options: [all, nickel-qt5, nickel-qt6, android, linux, kindle, qt5, qt6]
+        options: [all, nickel-qt5, nickel-qt6, android, linux, kindle, pocketbook, qt5, qt6]
         default: all
 
 permissions:

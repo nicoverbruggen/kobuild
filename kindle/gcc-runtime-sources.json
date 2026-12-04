@@ -17,5 +17,8 @@
       "url": "https://codeload.github.com/benoit-pierre/crosstool-ng/tar.gz/34844bc8e985ad1ba26b072a5b58264967072e19",
       "sha256": "c31be19f5d8e327dc7ddbb2e95be03855b6499bebbd9ce56058f7815a7b0798c"
     }
-  ]
+  ],
+  "compiler_archives": {
+    "arm-pocketbook-linux-gnueabi": "3dbd22d7f3f485681ca9e4baef7ed463f540ffeca88fa38ffc51b6d336ec2112"
+  }
 }

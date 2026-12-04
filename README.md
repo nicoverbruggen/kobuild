@@ -1,6 +1,6 @@
 # kobuild
 
-Kobalt build tooling. This repository builds SDK images for Kobo, Kindle, Android and the Linux desktop. The Qt5 and Qt6 SDKs target Kobo firmware 4.x and 5.x/6.x, respectively. The Android SDK builds standalone ARM64 APKs. The Linux SDK builds and tests desktop clients. Application dependencies and patches stay in the application repository.
+Kobalt build tooling. This repository builds SDK images for Kobo, Kindle, PocketBook, Android and the Linux desktop. The Qt5 and Qt6 SDKs target Kobo firmware 4.x and 5.x/6.x, respectively. The Android SDK builds standalone ARM64 APKs. The Linux SDK builds and tests desktop clients. Application dependencies and patches stay in the application repository.
 
 ## Build locally
 
@@ -10,7 +10,10 @@ Kobalt build tooling. This repository builds SDK images for Kobo, Kindle, Androi
 ./build.sh android
 ./build.sh linux
 ./build.sh kindle
+./build.sh pocketbook
 ```
+
+The PocketBook build needs `curl` and `shasum` on the host.
 
 Local builds use `localhost/kobuild:<target>` tags. The build script prefers Docker when installed. Set `CONTAINER_ENGINE=podman` to select Podman. Builds use two compiler jobs by default. Set `JOBS` to change it.
 
@@ -90,8 +93,16 @@ docker run --rm --platform linux/amd64 --entrypoint tar "$SDK_IMAGE" \
     -C /usr/src/kobuild/kindle -cf - gcc-runtime > kindle-gcc-runtime-sources.tar
 ```
 
+## PocketBook
+
+Run `./build.sh pocketbook` to build the Linux AMD64 SDK. It targets ARMv7 soft-float firmware with the `arm-pocketbook-linux-gnueabi` toolchain, Qt 6.8.3 and InkView. The SDK check links a Qt Widgets application with InkView and checks its ARM loader.
+
 ## Sources and licenses
 
 The Qt6 image includes its prepared Qt source and build scripts in `/usr/src/kobuild/nickel-qt6-source.tar.xz`. The Android image includes its matching Qt Base and Qt Sensors source archives in `/usr/src/kobuild/android/`. The exact source revisions of some components inherited from NickelTC in the Qt5 image remain unverified.
 
 Scripts use [MIT](LICENSE). See [NOTICE](NOTICE) and [Qt patch notices](nickel-qt6/source/NOTICE) for third-party terms and sources.
+
+The production kit uses the pinned B288 InkView headers and library. To host the inputs, run `sh pocketbook/prepare.sh` and copy the five verified files from `build/pocketbook/` to one directory on the download server. Keep their filenames. Set `POCKETBOOK_INPUT_BASE_URL` to that directory’s URL locally or as a GitHub Actions repository variable. An empty value selects the pinned upstream URLs. Both sources use the same SHA-256 checks.
+
+The image also contains KOReader’s versioned headers and export stubs under `/opt/pocketbook/inkview-fixtures`. Use `kobuild-check-inkview 519 path/to/app path/to/platform-plugin.so` inside the SDK to check strong imports from the production InkView library against SDK 5.19. The SDK smoke test runs this check on its Qt executable. Use 505, 514 or 517 to identify older missing exports, or 610 and 611 for newer targets. The stubs are for inspection and linking only. Stock firmware tests must cover the loader, glibc, event codes, framebuffer and library interactions.

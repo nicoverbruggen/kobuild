@@ -1,0 +1,14 @@
+--- a/src/corelib/io/qstorageinfo_linux.cpp
++++ b/src/corelib/io/qstorageinfo_linux.cpp
+@@ -16,1 +16,1 @@
+-#include <sys/statfs.h>
++#include <sys/statvfs.h>
+@@ -197,3 +197,3 @@
+-    struct statfs64 statfs_buf;
++    struct statvfs64 statfs_buf;
+     int result;
+-    QT_EINTR_LOOP(result, statfs64(QFile::encodeName(rootPath).constData(), &statfs_buf));
++    QT_EINTR_LOOP(result, statvfs64(QFile::encodeName(rootPath).constData(), &statfs_buf));
+@@ -206,1 +206,1 @@
+-        readOnly = (statfs_buf.f_flags & ST_RDONLY) != 0;
++        readOnly = (statfs_buf.f_flag & ST_RDONLY) != 0;

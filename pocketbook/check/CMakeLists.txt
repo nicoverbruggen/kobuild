@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.22)
+project(PocketBookSdkCheck LANGUAGES CXX)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Network Sql Sensors)
+find_path(INKVIEW_INCLUDE_DIR inkview.h REQUIRED)
+find_library(INKVIEW_LIBRARY inkview REQUIRED)
+qt_add_executable(pocketbook-sdk-check main.cpp)
+target_include_directories(pocketbook-sdk-check PRIVATE ${INKVIEW_INCLUDE_DIR})
+target_link_libraries(pocketbook-sdk-check PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql Qt6::Sensors ${INKVIEW_LIBRARY})
+# The firmware supplies InkView's own dependencies when it loads the app.
+target_link_options(pocketbook-sdk-check PRIVATE LINKER:--allow-shlib-undefined)

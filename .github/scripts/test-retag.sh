@@ -16,6 +16,7 @@ bash .github/scripts/retag.sh
 [[ $(wc -l < "$RETAG_LOG") -eq $expected_retags ]]
 grep -Fx 'buildx imagetools create --tag ghcr.io/example/sdk:linux-v1.0-ci.2 ghcr.io/example/sdk:linux-v1.0-ci.1' "$RETAG_LOG"
 grep -Fx 'buildx imagetools create --tag ghcr.io/example/sdk:kindle-v1.0-ci.2 ghcr.io/example/sdk:kindle-v1.0-ci.1' "$RETAG_LOG"
+grep -Fx 'buildx imagetools create --tag ghcr.io/example/sdk:pocketbook-v1.0-ci.2 ghcr.io/example/sdk:pocketbook-v1.0-ci.1' "$RETAG_LOG"
 grep -Fx 'buildx imagetools create --tag ghcr.io/example/sdk:nickel-qt5-v1.0-ci.2 --tag ghcr.io/example/sdk:qt5-v1.0-ci.2 ghcr.io/example/sdk:nickel-qt5-v1.0-ci.1' "$RETAG_LOG"
 if grep -q android "$RETAG_LOG"; then exit 1; fi
 : > "$RETAG_LOG"

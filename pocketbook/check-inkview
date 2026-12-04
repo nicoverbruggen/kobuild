@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+if (( $# < 2 )) || [[ ! $1 =~ ^[0-9]{3}$ ]]; then
+    echo "Usage: kobuild-check-inkview SDK_NUMBER ELF [ELF ...]" >&2
+    exit 2
+fi
+fixture=/opt/pocketbook/inkview-fixtures/$1/libinkview.so
+shift
+nm=arm-pocketbook-linux-gnueabi-nm
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+
+exports() {
+    "$nm" -D --defined-only --format=posix "$1" | awk '{sub(/@.*/, "", $1); print $1}' | sort -u
+}
+
+exports /opt/pocketbook/lib/libinkview.so > "$out/production"
+exports "$fixture" > "$out/fixture"
+status=0
+for binary in "$@"; do
+    "$nm" -D --undefined-only --format=posix "$binary" |
+        awk '$2 == "U" {sub(/@.*/, "", $1); print $1}' | sort -u > "$out/imports"
+    comm -12 "$out/production" "$out/imports" > "$out/required"
+    comm -23 "$out/required" "$out/fixture" > "$out/missing"
+    if [[ -s $out/missing ]]; then
+        echo "$binary requires InkView exports missing from $fixture:" >&2
+        cat "$out/missing" >&2
+        status=1
+    fi
+done
+exit "$status"

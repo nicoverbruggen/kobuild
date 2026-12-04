@@ -18,12 +18,12 @@ jobs:
       max-parallel: 2
       matrix:
         target: ['${{ inputs.target }}']
-        host: ${{ fromJSON(inputs.target == 'kindle'
+        host: ${{ fromJSON(contains(fromJSON('["kindle","pocketbook"]'), inputs.target)
           && '[{"arch":"amd64","runner":"ubuntu-latest"}]'
           || '[{"arch":"amd64","runner":"ubuntu-latest"},{"arch":"arm64","runner":"ubuntu-24.04-arm"}]') }}
     runs-on: ${{ matrix.host.runner }}
     env:
-      CHECK_RUNTIME: ${{ (inputs.target == 'linux' || inputs.target == 'kindle' || (inputs.target == 'android' && matrix.host.arch == 'arm64')) && 'bash' || 'python3' }}
+      CHECK_RUNTIME: ${{ (inputs.target == 'linux' || contains(fromJSON('["kindle","pocketbook"]'), inputs.target) || (inputs.target == 'android' && matrix.host.arch == 'arm64')) && 'bash' || 'python3' }}
     timeout-minutes: 180
     permissions:
       contents: read
@@ -36,10 +36,16 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: '[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9][a-zA-Z0-9.-]*)?$ ]]'
       - uses: docker/setup-buildx-action@v4
+      - name: Prepare PocketBook inputs
+        if: inputs.target == 'pocketbook'
+        env:
+          POCKETBOOK_INPUT_BASE_URL: ${{ vars.POCKETBOOK_INPUT_BASE_URL }}
+        run: sh pocketbook/prepare.sh
       - name: Build SDK
         uses: docker/build-push-action@v7
         with:
           context: .
+          build-contexts: ${{ matrix.target == 'pocketbook' && format('compiler=build/{0}', matrix.target) || '' }}
           file: ${{ matrix.target == 'android' && matrix.host.arch == 'arm64' && 'android/Dockerfile.arm64' || format('{0}/Dockerfile', matrix.target) }}
           platforms: linux/${{ matrix.host.arch }}
           load: true
@@ -129,6 +135,6 @@ jobs:
           sdk_release_tags "$image" "$TARGET" "$RELEASE_TAG"
           refs=()
           arches=(amd64)
-          if [[ "$TARGET" != kindle ]]; then arches+=(arm64); fi
+          case "$TARGET" in kindle|pocketbook) ;; *) arches+=(arm64) ;; esac
           for arch in "${arches[@]}"; do refs+=("$(cat "digests/$TARGET-$arch.txt")"); done
           docker buildx imagetools create "${tags[@]}" "${refs[@]}"

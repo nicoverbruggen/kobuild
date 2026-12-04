@@ -1,0 +1,8 @@
+--- a/src/corelib/plugin/qelfparser_p.cpp
++++ b/src/corelib/plugin/qelfparser_p.cpp
+@@ -44,2 +44,5 @@
++#ifndef EM_AARCH64
++#  define EM_AARCH64 183
++#endif
+ #ifndef PT_GNU_EH_FRAME
+ #  define PT_GNU_EH_FRAME   0x6474e550
