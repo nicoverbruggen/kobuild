@@ -47,7 +47,7 @@ Linux ARM64 packages. Their bundled licenses and notices remain under
 /usr/share/doc/kobuild/android-arm64-manifest.json. It identifies the binary
 inputs and source references, not a complete corresponding-source archive.
 
-Kindle uses KOReader's kindlehf toolchain from the release pinned in
+Kindle uses KOReader's kindlehf or kindlepw2 toolchain from the release pinned in
 kindle/manifest.json. The image includes the GCC 14.4.0 source, the KOReader
 build recipe, its pinned crosstool-NG source and patches, the embedded toolchain
 configuration and the license texts in /usr/src/kobuild/kindle/gcc-runtime.

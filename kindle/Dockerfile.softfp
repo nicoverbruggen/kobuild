@@ -1,0 +1,25 @@
+# Reuse the pinned source archives and x86_64 Qt host tools. Rebuild all ARM
+# libraries with the kindlepw2 compiler for the stock soft-float loader.
+FROM ghcr.io/nicoverbruggen/kobuild@sha256:6fa8e42bf3ae422801dc21a277fc1afd79cfc6d6862956dd7bf8c0c0fe33b605
+ARG JOBS=2
+ENV CROSS_TC=arm-kindlepw2-linux-gnueabi \
+    PATH=/sdk/x-tools/arm-kindlepw2-linux-gnueabi/bin:/sdk/qt-host/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    KOBUILD_TARGET=kindle-softfp
+COPY kindle /usr/src/kobuild/kindle/recipe
+COPY kindle/check.sh /usr/local/bin/kobuild-check
+COPY --from=compiler kindlepw2.tar.zst /usr/src/kobuild/kindle/kindlepw2.tar.zst
+RUN --mount=type=cache,id=kindlepw2-openssl-3.5.9,target=/sdk/openssl-build,sharing=locked \
+    --mount=type=cache,id=kindlepw2-qt-6.8.3,target=/sdk/target-build,sharing=locked \
+    set -eu; cd /usr/src/kobuild/kindle; \
+    jq --slurpfile compiler recipe/softfp-compiler.json '.target="arm-kindlepw2-linux-gnueabi" | (.archives[] | select(.kind=="compiler"))=$compiler[0]' recipe/manifest.json > /usr/share/doc/kobuild/kindle-manifest.json; \
+    rm -rf /sdk/qt /sdk/runtime /sdk/openssl /sdk/fbink /sdk/src /sdk/x-tools; \
+    mkdir -p /sdk/downloads; \
+    for archive in $(jq -r '.archives[].name' /usr/share/doc/kobuild/kindle-manifest.json); do ln "$PWD/$archive" /sdk/downloads/; done; \
+    (unset CMAKE_TOOLCHAIN_FILE LDFLAGS PKG_CONFIG_LIBDIR; \
+    KINDLE_MANIFEST=/usr/share/doc/kobuild/kindle-manifest.json JOBS="$JOBS" bash recipe/prepare.sh); \
+    jq --arg target "$CROSS_TC" '.compiler_archive_sha256=.compiler_archives[$target] | del(.compiler_archives)' recipe/gcc-runtime-sources.json > gcc-runtime/manifest.json; \
+    bzip2 -dc /sdk/x-tools/$CROSS_TC/share/$CROSS_TC-ct-ng.config.bz2 > gcc-runtime/ct-ng.config; \
+    $CROSS_TC-g++ -v > gcc-runtime/compiler-version.txt 2>&1
+# Qt preserves private source-directory permissions from its archives.
+# Package builds run as the host user and copy licenses from these directories.
+RUN chmod a+rx /sdk/src/qtbase-*/ /sdk/src/qtsensors-*/ && bash /usr/local/bin/kobuild-check

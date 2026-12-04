@@ -4,8 +4,8 @@ cd "$(dirname "$0")"
 target=${1:-nickel-qt6}
 case "$target" in
     qt5|qt6) target="nickel-$target" ;;
-    nickel-qt5|nickel-qt6|android|linux|kindle|pocketbook) ;;
-    *) echo 'Usage: ./build.sh [nickel-qt5|nickel-qt6|android|linux|kindle|pocketbook]' >&2; exit 2 ;;
+    nickel-qt5|nickel-qt6|android|linux|kindle|kindle-softfp|pocketbook) ;;
+    *) echo 'Usage: ./build.sh [nickel-qt5|nickel-qt6|android|linux|kindle|kindle-softfp|pocketbook]' >&2; exit 2 ;;
 esac
 jobs=${JOBS:-2}
 case "$jobs" in ''|*[!0-9]*|0) echo 'JOBS must be a positive integer' >&2; exit 2;; esac
@@ -17,7 +17,7 @@ if [ -z "$engine" ]; then
 fi
 recipe="$target/Dockerfile"
 runtime=python3
-case "$target" in linux|kindle|pocketbook) runtime=bash ;; esac
+case "$target" in linux|kindle|kindle-softfp|pocketbook) runtime=bash ;; esac
 set --
 if [ "$target" = android ]; then
     arch=${ANDROID_HOST_ARCH:-$(uname -m)}
@@ -27,6 +27,10 @@ if [ "$target" = android ]; then
         *) echo 'ANDROID_HOST_ARCH must be amd64 or arm64' >&2; exit 2 ;;
     esac
     set -- --platform "linux/$arch"
+elif [ "$target" = kindle-softfp ]; then
+    recipe=kindle/Dockerfile.softfp
+    sh kindle/softfp-inputs.sh
+    set -- --platform linux/amd64 --build-context compiler=build/kindle-softfp
 elif [ "$target" = pocketbook ]; then
     sh pocketbook/prepare.sh
     set -- --platform linux/amd64 --build-context compiler=build/pocketbook
@@ -34,7 +38,7 @@ elif [ "$target" = kindle ]; then
     set -- --platform linux/amd64
 fi
 "$engine" build "$@" --build-arg "JOBS=$jobs" -f "$recipe" -t "localhost/kobuild:$target" .
-case "$target" in pocketbook) set -- --platform linux/amd64 ;; esac
+case "$target" in kindle-softfp|pocketbook) set -- --platform linux/amd64 ;; esac
 "$engine" run "$@" --rm --network none "localhost/kobuild:$target" "$runtime" /usr/local/bin/kobuild-check
 case "$target" in
     nickel-qt5|nickel-qt6) "$engine" tag "localhost/kobuild:$target" "localhost/kobuild:${target#nickel-}" ;;

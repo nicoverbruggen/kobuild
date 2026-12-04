@@ -10,10 +10,11 @@ Kobalt build tooling. This repository builds SDK images for Kobo, Kindle, Pocket
 ./build.sh android
 ./build.sh linux
 ./build.sh kindle
+./build.sh kindle-softfp
 ./build.sh pocketbook
 ```
 
-The PocketBook build needs `curl` and `shasum` on the host.
+The Kindle soft-float and PocketBook builds need `curl` and `shasum` on the host. The Kindle soft-float build also needs `jq`.
 
 Local builds use `localhost/kobuild:<target>` tags. The build script prefers Docker when installed. Set `CONTAINER_ENGINE=podman` to select Podman. Builds use two compiler jobs by default. Set `JOBS` to change it.
 
@@ -79,6 +80,8 @@ The SDK check builds, links and runs a Qt Widgets program headless with the offs
 ## Kindle
 
 The `kindle` target matches Kobalt's `kindle` CMake preset. It uses KOReader's `arm-kindlehf-linux-gnueabihf` toolchain and targets ARMv7 hard float with glibc 2.20. The SDK image runs on Linux AMD64. ARM64 build hosts need AMD64 container emulation.
+
+For local development on Paperwhite 3 and Oasis 2 firmware 5.16.2.1.1, run `./build.sh kindle-softfp`. This builds `localhost/kobuild:kindle-softfp` with the `arm-kindlepw2-linux-gnueabi` compiler. It reuses the host Qt tools and builds the ARM libraries for the soft-float calling convention. The published image uses the `kindle-softfp` target name.
 
 The SDK includes Qt 6.8.3 in `/sdk/qt`, matching Qt host tools in `/sdk/qt-host`, OpenSSL in `/sdk/openssl`, zlib in `/sdk/runtime` and FBInk in `/sdk/fbink`. The SDK check builds and links a Qt program, checks the Qt plugins, and verifies the ARM ABI and glibc symbol versions.
 

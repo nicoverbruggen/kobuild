@@ -1,6 +1,5 @@
 {
   "gcc_version": "14.4.0",
-  "compiler_archive_sha256": "8cc7dfbd71abd78f9e947d6b2e20670288a4402edc7b07176bca791f7eaf87d0",
   "archives": [
     {
       "name": "gcc-14.4.0.tar.xz",
@@ -19,6 +18,8 @@
     }
   ],
   "compiler_archives": {
+    "arm-kindlehf-linux-gnueabihf": "8cc7dfbd71abd78f9e947d6b2e20670288a4402edc7b07176bca791f7eaf87d0",
+    "arm-kindlepw2-linux-gnueabi": "84bc8b4143796ba0c9e6306aefc596ca2e2685cf9174a285bb14f36425de8104",
     "arm-pocketbook-linux-gnueabi": "3dbd22d7f3f485681ca9e4baef7ed463f540ffeca88fa38ffc51b6d336ec2112"
   }
 }

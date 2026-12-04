@@ -8,7 +8,8 @@ compiler=$tc/bin/$target-g++
 compiler_hash=$(jq -er '.archives[] | select(.kind == "compiler") | .sha256' "$recipe/manifest.json")
 bundle=/usr/src/kobuild/kindle/gcc-runtime
 mkdir -p "$bundle"
-cp "$recipe/gcc-runtime-sources.json" "$bundle/manifest.json"
+jq --arg target "$target" '.compiler_archive_sha256=.compiler_archives[$target] | del(.compiler_archives)' \
+    "$recipe/gcc-runtime-sources.json" > "$bundle/manifest.json"
 cd "$bundle"
 
 # A compiler update must also identify the recipe and sources for that binary.

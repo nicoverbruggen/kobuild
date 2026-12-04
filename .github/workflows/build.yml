@@ -11,7 +11,7 @@ on:
         description: SDK to build (select a release tag to publish)
         type: choice
         # List the canonical targets first, then any aliases.
-        options: [all, nickel-qt5, nickel-qt6, android, linux, kindle, pocketbook, qt5, qt6]
+        options: [all, nickel-qt5, nickel-qt6, android, linux, kindle, kindle-softfp, pocketbook, qt5, qt6]
         default: all
 
 permissions:
@@ -88,8 +88,10 @@ jobs:
             fi
             targets='[]'
             while IFS= read -r target; do
+              recipe=$target
+              if [[ "$target" == kindle-softfp ]]; then recipe=kindle; fi
               if [[ -z "$base" || "$base" =~ ^0+$ ]] || \
-                  ! git diff --quiet "$base" HEAD -- "$target/"; then
+                  ! git diff --quiet "$base" HEAD -- "$recipe/"; then
                 targets=$(jq -c --arg target "$target" '. + [$target]' <<< "$targets")
               fi
             done < <(jq -r '.[]' <<< "$all_targets")

@@ -4,13 +4,21 @@
 set -euo pipefail
 [[ $# == 0 ]] || { echo 'Usage: kobuild-check' >&2; exit 2; }
 sdk=/sdk
-tc=$sdk/x-tools/arm-kindlehf-linux-gnueabihf
-compiler=$tc/bin/arm-kindlehf-linux-gnueabihf-g++
-readelf=$tc/bin/arm-kindlehf-linux-gnueabihf-readelf
+tc=$sdk/x-tools/$CROSS_TC
+compiler=$tc/bin/$CROSS_TC-g++
+readelf=$tc/bin/$CROSS_TC-readelf
 manifest=/usr/share/doc/kobuild/kindle-manifest.json
 [[ $(uname -m) == x86_64 ]]
 test -s "$sdk/ready.txt"
-test -f "$sdk/kindlehf.cmake"
+toolchain=$sdk/kindlehf.cmake
+float_abi=hard
+loader=/lib/ld-linux-armhf.so.3
+if [[ $CROSS_TC == arm-kindlepw2-linux-gnueabi ]]; then
+    toolchain=$sdk/kindlepw2.cmake
+    float_abi=soft
+    loader=/lib/ld-linux.so.3
+fi
+test -f "$toolchain"
 jq -e '.host == "amd64" and .glibc_maximum == "2.20"' "$manifest" >/dev/null
 qt_version=$(jq -er .qt_version "$manifest")
 for tool in "$compiler" "$sdk/qt-host/libexec/moc" "$sdk/qt-host/libexec/rcc"; do
@@ -24,6 +32,9 @@ while IFS=$'\t' read -r name hash; do
 done < <(jq -er '.archives[] | [.name,.sha256] | @tsv' "$manifest")
 runtime_sources=/usr/src/kobuild/kindle/gcc-runtime
 runtime_manifest=$runtime_sources/manifest.json
+compiler_hash=$(jq -er '.archives[] | select(.kind=="compiler") | .sha256' "$manifest")
+jq -e --arg hash "$compiler_hash" --arg version "$("$compiler" -dumpfullversion)" \
+    '.compiler_archive_sha256 == $hash and .gcc_version == $version' "$runtime_manifest" >/dev/null
 archives=$(jq -er '.archives[] | [.name,.sha256] | @tsv' "$runtime_manifest")
 while IFS=$'\t' read -r name hash; do
     printf '%s  %s\n' "$hash" "$runtime_sources/$name" | sha256sum --check --status
@@ -81,12 +92,14 @@ EOF
 printf 'Kindle SDK resource check\n' >"$work/message.txt"
 cmake -S "$work" -B "$work/build" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$sdk/qt/lib/cmake/Qt6/qt.toolchain.cmake" \
-    -DQT_CHAINLOAD_TOOLCHAIN_FILE="$sdk/kindlehf.cmake" -DQT_HOST_PATH="$sdk/qt-host" \
+    -DQT_CHAINLOAD_TOOLCHAIN_FILE="$toolchain" -DQT_HOST_PATH="$sdk/qt-host" \
     -DKOBUILD_QT_VERSION="$qt_version"
 cmake --build "$work/build" --parallel 2
-"$readelf" -A "$work/build/check" | grep -q 'Tag_ABI_VFP_args: VFP registers'
+if [[ $float_abi == hard ]]; then
+    "$readelf" -A "$work/build/check" | grep -q 'Tag_ABI_VFP_args: VFP registers'
+fi
 "$readelf" -A "$work/build/check" | grep -q 'Tag_Advanced_SIMD_arch: NEONv1'
-"$readelf" -l "$work/build/check" | grep -q '/lib/ld-linux-armhf.so.3'
+"$readelf" -l "$work/build/check" | grep -Fq "$loader"
 for module in Widgets Network Sensors Sql; do
     "$readelf" -d "$work/build/check" | grep -q "libQt6${module}.so.6"
 done
@@ -96,7 +109,7 @@ check_elf() {
     header=$("$readelf" -h "$binary")
     grep -q 'Class:.*ELF32' <<<"$header"
     grep -q 'Machine:.*ARM' <<<"$header"
-    grep -q 'hard-float ABI' <<<"$header"
+    grep -q "$float_abi-float ABI" <<<"$header"
     while IFS= read -r version; do
         major=${version%%.*}; minor=${version#*.}; minor=${minor%%.*}
         (( major < 2 || (major == 2 && minor <= 20) )) || {
@@ -123,4 +136,4 @@ while IFS= read -r -d '' library; do check_elf "$library"; done < <(
 for name in libstdc++.so.6 libgcc_s.so.1 libatomic.so.1; do
     check_elf "$("$compiler" "-print-file-name=$name")"
 done
-echo 'Kindle SDK: Qt code generation, private headers, SQL/TLS plugins, ARM hard-float and glibc <= 2.20 checks passed'
+echo "Kindle SDK: Qt code generation, private headers, SQL/TLS plugins, ARM $float_abi-float and glibc <= 2.20 checks passed"
