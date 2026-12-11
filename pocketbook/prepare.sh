@@ -4,7 +4,9 @@ cd "$(dirname "$0")/.."
 for tool in curl shasum; do
     command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
-cache=build/pocketbook
+target=${1:-pocketbook}
+case "$target" in pocketbook|pocketbook-armhf) ;; *) exit 2 ;; esac
+cache=build/$target
 mkdir -p "$cache"
 partial=$(mktemp "$cache/.download.XXXXXX")
 trap 'rm -f "$partial"' EXIT
@@ -20,6 +22,10 @@ fetch() {
     fi
     (cd "$cache" && printf '%s  %s\n' "$hash" "$name" | shasum -a 256 -c -)
 }
+if [ "$target" = pocketbook-armhf ]; then
+    fetch SDK-RK-6.12.tar.gz https://download.pocketbook-int.com/TestFW/SDK/SDK-RK-6.12.tar.gz b92997a6adb63790562c9116729d620b9fb50cb7d210d0829425702605dc133d
+    exit 0
+fi
 vendor=https://raw.githubusercontent.com/pocketbook/SDK_6.3.0/dd8de463733a2bc0d53d1214b64734586fac427e/SDK-B288/usr/arm-obreey-linux-gnueabi/sysroot/usr/local
 fetch pocketbook.tar.zst https://github.com/koreader/koxtoolchain/releases/download/2026.08/pocketbook.tar.zst 3dbd22d7f3f485681ca9e4baef7ed463f540ffeca88fa38ffc51b6d336ec2112
 fetch inkview.h "$vendor/include/inkview.h" 26d728cdeaa386d34778c7dbb8c94002054da5b0e70c87359a3da7d7aed8673b

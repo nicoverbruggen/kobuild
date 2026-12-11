@@ -54,12 +54,17 @@ configuration and the license texts in /usr/src/kobuild/kindle/gcc-runtime.
 The GCC runtime libraries use GPLv3 with the GCC Runtime Library Exception.
 Other Kindle source archives and recipe patches are under /usr/src/kobuild/kindle.
 
-PocketBook uses KOReader's pocketbook toolchain from its 2026.08 release.
+The soft-float PocketBook image uses KOReader's pocketbook toolchain from its 2026.08 release.
 The GCC source archives, build configuration, compiler version and runtime
 license texts are in /usr/src/kobuild/pocketbook/gcc-runtime. The PocketBook
 recipe records the checksums and source URLs for the compiler and InkView
 inputs. The InkView files come from PocketBook's SDK_6.3.0 repository at
 dd8de463733a2bc0d53d1214b64734586fac427e. They are third-party inputs.
+
+The pocketbook-armhf image adds PocketBook's SDK-RK-6.12 compiler, sysroot
+and InkView files to the Kindle hard-float Qt image. The prepare script records
+the vendor archive URL and checksum. The archive is installed under
+/opt/pocketbook-rk, including its documentation and the sysroot's licenses.
 
 Qt license texts are included in /usr/share/doc/kobuild/qt-licenses inside all
 images. Ubuntu package notices remain in /usr/share/doc. The Qt6 source archive

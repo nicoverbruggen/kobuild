@@ -98,6 +98,8 @@ docker run --rm --platform linux/amd64 --entrypoint tar "$SDK_IMAGE" \
 
 ## PocketBook
 
+Run `./build.sh pocketbook-armhf` for the Verta PB635. This AMD64 image combines PocketBook’s Rockchip 6.12 compiler, sysroot and InkView with the pinned ARM hard-float Qt 6.8.3 image. The build downloads and verifies `SDK-RK-6.12.tar.gz` in `build/pocketbook-armhf/`. The SDK check links Qt and InkView and verifies the ELF loader.
+
 Run `./build.sh pocketbook` to build the Linux AMD64 SDK. It targets ARMv7 soft-float firmware with the `arm-pocketbook-linux-gnueabi` toolchain, Qt 6.8.3 and InkView. The SDK check links a Qt Widgets application with InkView and checks its ARM loader.
 
 ## Sources and licenses
