@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# CMake, Blaze and Autotools all invoke this driver. Keep their ABI identical.
+set -euo pipefail
+target=$(cd "$(dirname "$0")/.." && pwd -P)
+arm=${KOBUILD_ARM_SDK:?Set KOBUILD_ARM_SDK to the native Kobo Qt 5 SDK}
+root=$target/sysroot
+read -r triple abi < "$target/target"
+case "${1:-}" in
+    -print-file-name=*)
+        name=${1#*=}
+        for dir in "$root/lib" "$root/usr/lib" "$target/gcc"; do
+            if [[ -f $dir/$name ]]; then echo "$dir/$name"; exit; fi
+        done ;;
+esac
+driver=clang
+extra=()
+if [[ ${KOBUILD_KOBO:-0} == 1 ]]; then
+    # Apply the Clang exceptions from the Kobo syntax check after -Wall.
+    case $0 in
+        *++) set -- "$@" -Wno-unused-private-field -Wno-c++20-extensions \
+            -Wno-unused-lambda-capture -Wno-inconsistent-missing-override \
+            -Wno-overloaded-virtual -Wno-self-assign -Wno-undefined-internal \
+            -Wimplicit-fallthrough -Wtype-limits -Wtautological-unsigned-zero-compare ;;
+        *) set -- "$@" -Wno-deprecated-non-prototype ;;
+    esac
+fi
+if [[ $0 == *++ ]]; then
+    driver=clang++
+    extra=(-isystem "$target/cxx" -isystem "$target/cxx/$triple" -isystem "$target/cxx/backward")
+fi
+if [[ $abi == hard ]]; then
+    arch=arm-linux-gnueabihf
+else
+    arch=arm-linux-gnueabi
+fi
+exec "$arm/bin/$driver" --target="$arch" -march=armv7-a -mthumb -mfpu=neon -mfloat-abi="$abi" \
+    --sysroot="$root" -nostdinc --start-no-unused-arguments \
+    "${extra[@]}" -isystem "$arm/lib/clang/20/include" -isystem "$root/usr/include" \
+    -B"$target/gcc/" -B"$root/usr/lib/" -L"$target/gcc" \
+    -L"$root/lib" -L"$root/usr/lib" -L"$root/usr/local/lib" \
+    -L"$target/runtime/lib" --ld-path="$arm/bin/ld.lld" \
+    -no-pie -Wl,--as-needed,--hash-style=both --end-no-unused-arguments "$@"

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Build the host tools from the verified llvm-project source tree.
+set -eu
+src=$1
+build=$2
+link=${3:-ON}
+cmake -S "$src/llvm" -B "$build" -G Ninja \
+    -DCMAKE_BUILD_TYPE=MinSizeRel -DLLVM_TARGETS_TO_BUILD=ARM \
+    -DLLVM_ENABLE_PROJECTS='clang;lld' -DLLVM_LINK_LLVM_DYLIB="$link" -DCLANG_LINK_CLANG_DYLIB=OFF \
+    -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_LIBXML2=OFF \
+    -DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_BINDINGS=OFF \
+    -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
+    -DLLVM_INCLUDE_DOCS=OFF -DLLVM_ENABLE_PLUGINS=OFF -DLLVM_PARALLEL_LINK_JOBS=1 \
+    -DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_ENABLE_ARCMT=OFF \
+    -DCLANG_PLUGIN_SUPPORT=OFF -DCLANG_ENABLE_OBJC_REWRITER=OFF
+cmake --build "$build" --target clang clang-resource-headers lld llvm-ar llvm-objcopy llvm-nm llvm-readobj

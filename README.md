@@ -31,6 +31,54 @@ docker run --rm -v "$PWD:/work" -w /work localhost/kobuild:nickel-qt6 \
     sh -c 'cmake -S . -B build/nickel-qt6 -G Ninja && cmake --build build/nickel-qt6 --parallel 2'
 ```
 
+### Experimental standalone Qt 5 SDK
+
+The recipe targets Apple Silicon macOS and x86-64 Linux. Use a native C++17 compiler and development headers, CMake 3.22 or later, Ninja, Python 3 for LLVM, Make, zlib development files, curl and tar with xz support. Docker supplies the target files once. Use a separate build directory per host and source revision. Choose a destination that does not exist yet.
+
+```sh
+export SDK="$PWD/build/native-nickel-qt5"
+bash nickel-qt5/native/prepare.sh build/native-qt5 "$SDK"
+```
+
+Move the SDK anywhere before configuring a new build directory. The SDK includes the ARM compiler, linker, Qt generators and checks. The host needs CMake, Ninja, pkg-config, Git, Make, patch and standard shell tools. Linux needs GNU tar. Use paths without spaces for Autotools builds.
+
+From a configured Kobalt OSS checkout with the matching `build/font-metadata/bundled_font_data.inc`, run the following command. It builds and checks the diagnostic ZIP without Docker.
+
+```sh
+bash "$SDK/bin/kobalt.sh" "$SDK" build/kobo-qt5-native
+```
+
+After changes to fonts or font inspection code, regenerate the table. To prepare it without Docker, use Kobalt's desktop Qt SDK with the `mac` or `linux` preset, `-DKOBALT_FONT_TOOL_ONLY=ON` and `-DBUILD_TESTING=OFF` in a separate build directory. Build the `kobalt-font-metadata` target. Pass the resulting `bundled_font_data.inc` as the third argument to `kobalt.sh`. If both tables exist, they must match.
+
+### Native Kobo Qt 6, Kindle and PocketBook builds
+
+These experimental SDKs share the ARM compiler from the standalone Qt 5 SDK above. The Mac build uses Apple Silicon and the Xcode command line tools. Linux x86-64 still needs native validation. The pinned Kindle and PocketBook images only run on Linux AMD64, so Docker on Apple Silicon needs AMD64 support for extraction. Once prepared, the tools run directly on the host.
+
+From kobuild, set `SDK` as above and prepare the targets you need. Use a fresh install directory when changing the recipe. Keep the Qt source and build cache separate from the installed SDKs. Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit compiler jobs.
+
+```sh
+export DEVICES="$PWD/build/native-devices"
+for target in qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
+    bash native/prepare.sh "$target" build/devices "$DEVICES" "$SDK" || exit 1
+done
+```
+
+Keep the installed directories together when moving them. Each target has its own `SHA256SUMS`, `links` and `sdk-id`. Use a tar archive that preserves hard links to avoid storing shared files twice. The Qt 6.5.2 tools serve Kobo. The Qt 6.8.3 tools serve both Kindle and both PocketBook targets.
+
+From a configured Kobalt OSS checkout with the same font table as above, run the following commands. Set `KOBALT_FONT_TABLE` to use a different path to that table. Outputs stay under `build/native/<target>`. The archive commands need both runtimes from the same revision and build number.
+
+```sh
+for target in qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
+    bash "$DEVICES/bin/build.sh" "$target" "$SDK" "$DEVICES" || exit 1
+done
+bash "$DEVICES/bin/archive.sh" kindle
+bash "$DEVICES/bin/archive.sh" pocketbook
+```
+
+### Native Android debug APK on Apple Silicon
+
+Run `bash /path/to/kobuild/native/android.sh` from Kobalt OSS with the same font table. The script also ships in `$DEVICES/bin`. It uses Qt 6.11.3 for macOS and Android ARM64, JDK 21, Android platform 36, Build Tools 36.0.0, NDK 27.2.12479018 and platform tools. Set `QT_HOST_PATH`, `QT_ANDROID_ARM64_PATH`, `JAVA_HOME` and `ANDROID_HOME` if the defaults in [android.sh](native/android.sh) differ from your installation. Gradle and the application dependencies need network access on the first run. The script runs the Java checks, builds the debug APK, runs the Gradle unit tests and verifies the APK signature. It leaves release signing to the existing release workflow.
+
 ## Releases
 
 GitHub Actions builds SDKs whose recipe folders changed. Tagged releases compare against the last successful release. Each SDK publishes after its own checks pass. A release such as `v1.0.0` names every SDK, for example `ghcr.io/nicoverbruggen/kobuild:nickel-qt6-v1.0.0`. Unchanged SDKs keep their previous image digest. Stable releases also update aliases such as `nickel-qt6`. Prereleases publish versioned tags only.

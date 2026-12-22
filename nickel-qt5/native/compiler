@@ -1,0 +1,29 @@
+#!/bin/sh
+# Autoconf also invokes these drivers directly, without CMake's target flags.
+set -eu
+bin=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
+sdk=${bin%/*}
+# Kobalt enables GCC's -Wall -Wextra -Werror on individual targets. Match
+# its Clang syntax check after those options so -Wall cannot re-enable them.
+if [ "${KOBUILD_KOBALT:-0}" = 1 ]; then
+    case "$0" in
+        *++) set -- "$@" -Wno-unused-private-field -Wno-c++20-extensions \
+            -Wno-unused-lambda-capture -Wno-inconsistent-missing-override \
+            -Wno-overloaded-virtual -Wno-self-assign -Wno-undefined-internal \
+            -Wimplicit-fallthrough -Wtype-limits -Wtautological-unsigned-zero-compare ;;
+        *) set -- "$@" -Wno-deprecated-non-prototype ;;
+    esac
+fi
+case "$0" in
+    *++) driver=clang++
+        cxx=$sdk/include/c++/4.9.4
+        set -- -fno-sized-deallocation -include "$sdk/cxx-compat.h" \
+            -isystem "$cxx" -isystem "$cxx/arm-nickel-linux-gnueabihf" "$@" ;;
+    *) driver=clang ;;
+esac
+exec "$bin/$driver" --target=arm-linux-gnueabihf -march=armv7-a -mthumb -mfpu=neon -mfloat-abi=hard \
+    --sysroot="$sdk/sysroot" -nostdinc --start-no-unused-arguments \
+    -idirafter "$sdk/lib/clang/20/include" -idirafter "$sdk/sysroot/usr/include" \
+    -B"$sdk/gcc/" -B"$sdk/sysroot/usr/lib/" -L"$sdk/gcc" \
+    -L"$sdk/sysroot/lib" -L"$sdk/sysroot/usr/lib" --ld-path="$bin/ld.lld" \
+    -no-pie -Wl,--as-needed,--hash-style=both --end-no-unused-arguments "$@"

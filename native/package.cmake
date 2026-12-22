@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.22)
+# Kobalt's packaging scripts resolve a few files by absolute container path.
+# Run a copy in the output directory with those paths rebased to the SDK.
+set(recipe "${CMAKE_CURRENT_BINARY_DIR}/cmake/${product}")
+file(READ "${recipe}/package.cmake" script)
+string(REPLACE [[${CMAKE_CURRENT_LIST_DIR}]] "${recipe}" script "${script}")
+if(product STREQUAL "pocketbook")
+    string(REPLACE " /sdk/" " ${SDK}/" script "${script}")
+    string(REPLACE [[/opt/pocketbook/x-tools/${triple}]] "${SDK}" script "${script}")
+    string(REPLACE "/opt/pocketbook-rk" "${SDK}" script "${script}")
+    string(REPLACE "/opt/pocketbook/qt" "${SDK}/qt" script "${script}")
+    string(REPLACE "/opt/pocketbook/lib" "${SDK}/runtime/lib" script "${script}")
+else()
+    string(REPLACE [[${SDK}/x-tools/${triple}/bin]] [[${SDK}/bin]] script "${script}")
+endif()
+file(CONFIGURE OUTPUT "${BUILD}/native-package.cmake" CONTENT "${script}" @ONLY)
+include("${BUILD}/native-package.cmake")

@@ -1,0 +1,4 @@
+<ui version="4.0">
+ <class>Probe</class>
+ <widget class="QWidget" name="Probe"/>
+</ui>

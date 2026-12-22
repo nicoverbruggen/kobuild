@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Run in a Kobalt OSS checkout with a prepared target and matching font table.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd -P)
+target=${1:?Expected target}
+KOBUILD_ARM_SDK=$(cd "${2:?Expected native Qt 5 SDK}" && pwd -P)
+export KOBUILD_ARM_SDK
+sdk=$(cd "${3:?Expected device SDK root}/$target" && pwd -P)
+export PATH="$KOBUILD_ARM_SDK/bin:$PATH"
+source "$here/source.sh" "$target"
+read -r CROSS_TC abi < "$sdk/target"
+export CROSS_TC
+export QT_HOST_PATH="$sdk/host"
+export PKG_CONFIG_SYSROOT_DIR="$sdk/sysroot"
+export PKG_CONFIG_LIBDIR="$sdk/sysroot/usr/lib/pkgconfig"
+unset PKG_CONFIG_PATH
+case $target in
+    qt6) product=kobo; type=RelWithDebInfo
+        options+=(-DKOBALT_QT_MAJOR=6 -DKOBALT_BUILD_TESTS=OFF -DKOBALT_VERBOSE_DIAGNOSTICS=ON
+            '-DCMAKE_C_COMPILER_LAUNCHER=env;KOBUILD_KOBO=1'
+            '-DCMAKE_CXX_COMPILER_LAUNCHER=env;KOBUILD_KOBO=1'
+            -DKOBALT_KOBO_NM="$KOBUILD_ARM_SDK/bin/llvm-nm") ;;
+    kindle|kindle-softfp) product=kindle; type=Release
+        options+=(-DCMAKE_INSTALL_PREFIX="$out/package/kobalt") ;;
+    pocketbook|pocketbook-armhf) product=pocketbook; type=Release
+        options+=(-DCMAKE_INSTALL_PREFIX="$out/package") ;;
+    *) echo "Unknown device target: $target" >&2; exit 2 ;;
+esac
+cache=$(cmake -P dependencies/cache.cmake)
+maps="-ffile-prefix-map=$PWD=. -ffile-prefix-map=$cache=dependencies -ffile-prefix-map=$sdk=sdk -ffile-prefix-map=$KOBUILD_ARM_SDK=llvm"
+cmake -S . -B "$out" -G Ninja --toolchain "$sdk/toolchain.cmake" \
+    -DKOBALT_TARGET="$product" -DCMAKE_BUILD_TYPE="$type" -DQT_HOST_PATH="$QT_HOST_PATH" \
+    -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" \
+    -DKOBALT_SDK_ID="$(cat "$KOBUILD_ARM_SDK/sdk-id")-$(cat "$sdk/sdk-id")-$(cat "$sdk/host/sdk-id")" "${options[@]}"
+if [[ $product == kobo ]]; then
+    cmake --build "$out" --target check-package
+    bash "$here/check-kobo.sh" "$out" "$sdk"
+    exit
+fi
+cmake --build "$out"
+cmake --install "$out"
+cmake -DBUILD="$out" -DSDK="$sdk" -DTARGET="$target" -Dproduct="$product" -P "$here/package.cmake"
+if [[ $product == kindle ]]; then
+    bash "$here/check-kindle.sh" "$out/package/kobalt" "$sdk"
+fi

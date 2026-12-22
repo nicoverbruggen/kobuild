@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Kobalt's PocketBook check expects GNU readelf's decoded ARM float ABI.
+set -euo pipefail
+"$KOBUILD_ARM_SDK/bin/llvm-readelf" "$@" | sed -E \
+    -e '/Flags: +0x5000400$/s/$/, hard-float ABI/' \
+    -e '/Flags: +0x5000200$/s/$/, soft-float ABI/'
