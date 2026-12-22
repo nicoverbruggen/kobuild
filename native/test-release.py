@@ -57,6 +57,16 @@ class ReleaseTest(unittest.TestCase):
         self.assertTrue((root / 'kindle/library').samefile(root / 'pocketbook-armhf/library'))
         self.assertTrue((root / 'kindle/host').samefile(root / 'tools-6.8.3'))
 
+    def test_reader_families_share_one_install(self):
+        log = self.run_cli('install', 'kobo', 'kindle', 'pocketbook')
+        self.assertEqual((self.current / 'families').read_text().splitlines(),
+                         ['kindle', 'kobo', 'pocketbook'])
+        for target in ('qt5', 'qt6', 'kindle', 'kindle-softfp', 'pocketbook', 'pocketbook-armhf'):
+            self.assertEqual((self.current / target / 'sdk-id').read_text(), target)
+        self.assertEqual(log.count('Fetching host '), 1)
+        self.assertEqual(log.count('Fetching tools-6.8.3 '), 1)
+        self.assertTrue((self.current / 'kindle/library').samefile(self.current / 'pocketbook-armhf/library'))
+
     def test_update(self):
         self.run_cli('install', '--all')
         original = self.current.resolve()

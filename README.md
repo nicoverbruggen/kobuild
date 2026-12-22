@@ -83,7 +83,31 @@ python3 -B tools/test-compare-packages.py
 
 The manifest lists the host, families, revisions, sizes and checksums. The producer groups identical target files by the families that need them. The installer restores them as hard links. The archives include notices. The source and redistribution checks in [NOTICE](NOTICE) and [the plan](native/PLAN.md) remain necessary before distribution.
 
-On native Linux, run `bash native/image.sh build/release kindle` to build `localhost/kobuild:dev-kindle`. Use `kobo` or `pocketbook` for the other families. Use `android` to add the Android launcher to the pinned Android image. It reuses the full Android toolset. Pass a third argument to override the local tag. Build from the release for that host. The image installs the same verified archives and adds Linux build prerequisites. Run `kobuild build TARGET` or `kobuild archive FAMILY` inside the container with Kobalt OSS mounted at `/work`. Use separate build directories for container and native runs. With rootless Podman use `--userns=keep-id`. On SELinux systems choose a mount label appropriate for the checkout. The shared `:z` label persists on the mounted files.
+#### Build the reader image
+
+On native Linux, use the release for that host. The `readers` image installs Kobo, Kindle and PocketBook together. The image build runs all three sets of Qt generators and checks the float ABI of a linked C++ program for each target.
+
+```sh
+CONTAINER_ENGINE=podman bash native/image.sh build/release readers
+```
+
+The default tag is `localhost/kobuild:dev-readers`. Pass a third argument to override it. The separate `android` image reuses the full pinned Android toolset. Native installs can still select individual families.
+
+Run the following from a configured Kobalt OSS checkout with the font table and dependency downloads prepared above. Use separate build directories for native and container builds. This rootless Podman example uses shared SELinux labels. The `:z` label persists on mounted files.
+
+```sh
+podman run --rm --network=none --userns=keep-id \
+    -v "$PWD:/work:z" -v "$PWD/build/dependency-cache:/dependency-cache:z" \
+    -e HOME=/tmp -e KOBALT_DEPENDENCY_CACHE=/dependency-cache \
+    -e KOBUILD_BUILD_ROOT=/work/build/readers -e CMAKE_BUILD_PARALLEL_LEVEL=2 \
+    localhost/kobuild:dev-readers bash -ec '
+        for target in qt5 qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
+            kobuild build "$target"
+        done
+        kobuild archive kindle
+        kobuild archive pocketbook
+    '
+```
 
 ### Experimental standalone Qt 5 SDK
 

@@ -72,13 +72,30 @@ Both local and slim Kobo packages matched 250 entries in each pinned ZIP. The fo
 
 The local and slim Kindle ZIPs each matched 291 entries in the pinned ZIP. The ten compiled files and build metadata differed. Each PocketBook ZIP matched 298 entries. Only the two readers and two platform plugins differed. The local universal ZIPs took 3.64 seconds for Kindle and 2.91 for PocketBook. The image times were 6.05 and 6.40 seconds. Both families now match the pinned search paths, float ABIs, permissions and runtime launchers. The Qt version tag changed from a GCC copy relocation to a versioned import. The runtime supplies it. The Rockchip sysroot supplied all hard-float InkView dependencies. The pinned PocketBook soft-float SDK lacks some indirect dependencies of InkView on both sides of the comparison. All strong application imports resolved. The pinned, local and slim PocketBook readers and platform plugins passed the pinned InkView 5.19 export check. LLD with as-needed linking omitted unused direct dependencies on libdl, libm and libpthread in some executables or plugins. The Kindle device information helper also omitted Qt Widgets. No candidate added a new direct dependency.
 
-Podman exported compressed layers locally with `save --format docker-dir --compress`. They totaled 186,804,288 bytes for Kobo, 195,187,018 for Kindle and 196,952,254 for PocketBook. These figures include the base system and build tools. Each image contains both family targets. The base image index is pinned. Its Debian package repositories can change between builds.
+Podman exported compressed layers locally with `save --format docker-dir --compress`. They totaled 186,804,288 bytes for Kobo, 195,187,018 for Kindle and 196,952,254 for PocketBook. These figures include the base system and build tools. Each of the original three images contained both targets for one family. The base image index is pinned. Its Debian package repositories can change between builds.
 
 The first Qt 6 adapter run failed three tests. Qt 6.5.2 hides metatype descriptors under Clang. The fake Nickel test executables contained local symbols for Volume, KeyboardFrame and KeyboardReceiver. The runtime lookup needs exported symbols. The Kobo Qt 6 recipe now selects the GCC visibility and checks a compiled descriptor before packaging. The pinned, local and slim builds each passed all 16 Qt 5 and 14 Qt 6 tests. The local and slim runs compiled the tests with their respective SDKs and used the pinned images for QEMU, the Linux test loader and the SQL and offscreen plugins. This does not test the firmware loader. All seven original image SDK checks passed.
 
 The Android launcher produced a 155,865,714-byte local APK and a 155,832,768-byte image APK. Both passed v2 signing, 16 KiB alignment, Java folder checks and 27 Gradle tests. The manifests, resources and ARM64 library lists matched the pinned APK. The image matched 100 of 102 entries. The local run matched 99. Only the local classes3.dex differed. All 6,891 decoded instructions matched and the changed string contained generated class metadata. OpenSSL differed in build time and binary layout. The local and reference libcrypto text sections had the same size and opcode sequence. The reader no longer embedded the checkout path. All named function additions and removals in the unstripped readers were Cortex-A53 linker workarounds. The only function size change was in local Qt resource cleanup. The local resource compiler stored the asset manifest uncompressed. The decompressed contents matched. These are debug builds with no release signing.
 
 Two fresh target extractions in opposite orders initially gave identical content hashes but different modes. Preparing one target first could change the permissions of another through a hard link. The release step now shares files by both content and mode. Repeating the two extractions with the same host binaries produced identical checksums for all 18 archives, the manifest and both installer files. This checks packaging reproducibility. It does not check independent LLVM or Qt source compilations. The final change preserved all six SDK file hashes. It changed only write permissions on PocketBook headers and three linker scripts. The application timings above precede that change. All final images installed successfully and each e-reader compiler linked a probe with the expected float ABI.
+
+### Combined Linux reader image
+
+The `readers` image installs all six targets together. Its compressed layers totaled 284,984,143 bytes (271.78 MiB). Podman reported 780.02 MiB unpacked. The three family images used 355.44 MiB compressed when counting the two shared layers once. Combining them saved 83.66 MiB (23.5%) for the full set. Android remains separate.
+
+One offline Podman run verified the SDK checksums, built all six targets and packaged the four ZIPs in 1,338 seconds. All four passed ZIP integrity checks. The table counts matching entries by content and file metadata, including the files inside the Kobo installer archives.
+
+| Package | Entries | Matched pinned GCC build | Matched previous family image |
+| --- | ---: | ---: | ---: |
+| Kobo Qt 5 | 254 | 250 | 251 |
+| Kobo Qt 6 | 254 | 250 | 251 |
+| Kindle universal | 302 | 291 | 299 |
+| PocketBook universal | 302 | 298 | 300 |
+
+Compared with the pinned builds, file lists, permissions, assets and launchers matched. The differences were compiled files, archives containing them and checksum metadata. No target added a direct runtime dependency. All strong application imports resolved. The PocketBook soft-float SDK lacked the same 11 indirect InkView libraries on both sides. The reader and platform plugin passed the pinned InkView 5.19 check.
+
+Compared with the family images, only the six reader binaries, their checksum metadata and the Kobo installer archives changed. The extracted Kobo bootstraps were identical. The tar headers differed in modification time and checksum. Each reader retained its size, dynamic symbols, float ABI and library search paths. The only differences in printable ASCII strings of at least six characters in `.rodata` were build timestamps and cache keys in two libunibreak source paths. Bytes in `.text` also changed. These checks do not establish binary reproducibility or device compatibility.
 
 ### Remaining checks
 
