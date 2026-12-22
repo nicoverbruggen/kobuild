@@ -25,16 +25,33 @@ apk="$out/android-build/build/outputs/apk/debug/android-build-debug.apk"
 # Gradle can leave the old reader's entire slot unused when the new library
 # grows. Ask Gradle for a fresh signed package only if the ZIP has a large gap.
 export LC_ALL=C
-payload=$(unzip -Z -t "$apk" | awk '/bytes compressed/ {print $6}')
+max_overhead=$((8 * 1024 * 1024))
+apk_overhead() {
+    local payload size
+    payload=$(unzip -Z -t "$apk" | awk '/bytes compressed/ {print $6}') || return 1
+    size=$(wc -c < "$apk") || return 1
+    if [[ ! $payload =~ ^[0-9]+$ ]] || (( payload > size )); then
+        echo "Cannot determine compressed payload size for $apk" >&2
+        return 1
+    fi
+    echo "$((size - payload))"
+}
+
 tasks=(testDebugUnitTest)
 backup=
-if [[ $payload =~ ^[0-9]+$ ]] && (( $(wc -c < "$apk") > payload + 8*1024*1024 )); then
+overhead=$(apk_overhead)
+if (( overhead > max_overhead )); then
     backup=$(mktemp -d "$out/previous-apk.XXXXXX")
     mv "$apk" "$backup/debug.apk"
     trap 'mv -f "$backup/debug.apk" "$apk"; rmdir "$backup"' EXIT
     tasks+=(packageDebug)
 fi
 (cd "$out/android-build" && ./gradlew "${tasks[@]}" --no-daemon)
+overhead=$(apk_overhead)
+if (( overhead > max_overhead )); then
+    echo "Final APK has $overhead bytes of ZIP overhead (limit $max_overhead): $apk" >&2
+    exit 1
+fi
 "$ANDROID_HOME/build-tools/$KOBUILD_ANDROID_BUILD_TOOLS/apksigner" verify "$apk"
 if [[ -n $backup ]]; then
     trap - EXIT
