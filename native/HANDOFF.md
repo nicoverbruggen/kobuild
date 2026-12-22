@@ -1,6 +1,24 @@
 # SER5 handoff
 
-Edited handoff transcript for the next build session.
+## Goal for the SER5
+
+Copy this block into a new session in the Project E-Ink workspace on the SER5.
+
+```text
+/goal Implement kobuild 2.0 on the SER5. Deliver downloadable native SDKs and slim Docker images built from the same pinned components. Work in repos/tools/kobuild on codex/native-device-sdks. Read the applicable workspace and repository instructions, then native/PLAN.md, native/HANDOFF.md and native/PROGRESS.md. Follow the 2.0 plan if the original Qt 5 plan differs.
+
+Start on native Linux AMD64. Follow the workspace build limits and keep heavy jobs sequential. Prove the existing Kobo Qt 5 compiler, linker and Qt generators work after relocation. Build and package Kobalt with Docker unavailable. Repeat for Kobo Qt 6, Kindle armhf and softfp, PocketBook softfp and armhf, and Android ARM64. Keep Android optional. Record this baseline before changing the SDK layout.
+
+Continue through the plan. Separate host tools from target files, share the compiler and Qt generators, and generate reproducible archives with a versioned checksum manifest. Implement selective installs and updates. Test fresh, relocated and offline builds, corrupt downloads and interrupted updates. Prepare slim Linux AMD64 and ARM64 images from the same components. Test distribution locally without publishing. Preserve macOS ARM64 support, the existing Docker workflows, pinned images and CI. Keep Kobalt launcher integration separate and obtain approval before changing Kobalt.
+
+For each target, compare both new build modes directly with the pinned pre-2.0 image using identical application inputs. Compare extracted payloads by SHA-256. Where bytes differ, apply every relevant compatibility check in native/PLAN.md. Explain differences and resolve any that may affect loading, linking or behavior. Test both universal ZIPs and the Android debug APK. Physical device testing is unnecessary. Never count emulation as native host verification.
+
+Measure clean, edited and unchanged build times, peak memory, download sizes and installed sizes. Aim for 125 MiB compressed and 500 MiB installed for all six e-reader SDKs with one host toolset, and 300 MiB compressed per complete e-reader Docker image. Report extra prerequisites and caches separately. Prioritize correctness and reproducibility. Reuse valid caches and avoid diminishing returns.
+
+Work autonomously through all attainable checks. There is no time limit or fixed token limit. Track the original allowance of 30 percentage points of weekly quota across sessions. Do not restart the allowance. If usage or the original baseline is unavailable, tell me before expensive investigation. Finish independent work before reporting blockers. Update native/PROGRESS.md with evidence for each target, remaining host checks and redistribution issues. Leave changes unstaged and uncommitted. Do not push, publish or install on devices. Finish with a concise report of verified results and outstanding work.
+```
+
+## Handoff transcript
 
 **Where should I resume?**
 
