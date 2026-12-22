@@ -35,23 +35,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  archives:
+  linux-archives:
     needs: inputs
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            platform: Linux-x86_64
-            jobs: 3
-          - runner: macos-15
-            platform: Darwin-arm64
-            jobs: 2
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
-      CMAKE_BUILD_PARALLEL_LEVEL: ${{ matrix.jobs }}
-    steps:
+      NATIVE_PLATFORM: Linux-x86_64
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+    steps: &archive-steps
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
@@ -63,16 +54,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build zlib1g-dev libpcre2-dev
       - name: Build, install and test the native SDKs
-        run: bash .github/scripts/native-archives.sh "${{ matrix.platform }}" "2.0.0-ci.$GITHUB_SHA"
+        run: bash .github/scripts/native-archives.sh "$NATIVE_PLATFORM" "2.0.0-ci.$GITHUB_SHA"
       - uses: actions/upload-artifact@v7
         with:
-          path: build/kobuild-${{ matrix.platform }}.tar
+          path: build/kobuild-${{ env.NATIVE_PLATFORM }}.tar
           archive: false
           if-no-files-found: error
           retention-days: 7
 
+  macos-archives:
+    needs: inputs
+    runs-on: macos-26
+    timeout-minutes: 300
+    env:
+      NATIVE_PLATFORM: Darwin-arm64
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+    steps: *archive-steps
+
   readers:
-    needs: archives
+    needs: linux-archives
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
