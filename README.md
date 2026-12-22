@@ -66,6 +66,20 @@ kobuild archive pocketbook
 
 For Kobo use `kobuild build qt5` or `kobuild build qt6`. For Android use `kobuild build android` with the [local Android prerequisites](#native-android-debug-apk). The Android component installs the build scripts only. Set `KOBUILD_BUILD_ROOT` to an absolute output directory under the checkout's `build/` to override the default `build/kobuild`. Keep both runtimes of each universal ZIP at the same source revision and build number.
 
+#### Native CI artifacts
+
+[Build native SDKs](.github/workflows/native.yml) runs on pushes to `develop` that change the native recipes, workflow or notices. Manual runs become available when the workflow is on the default branch. The workflow has read-only repository permissions. It creates temporary Actions artifacts and leaves the tagged container releases unchanged.
+
+Linux reads the six pinned images in [input.sh](native/input.sh) and saves the target files and Qt 6 sources in `reader-inputs` for one day. Both host jobs check those files and build LLVM and the Qt generators natively. Neither host job needs a container engine. Each job tests a fresh installation from its tar file. The image job downloads the tested Linux tar, builds the consolidated image and verifies the installed manifest and component checksums offline.
+
+| Actions artifact | Use |
+| --- | --- |
+| `kobuild-Linux-x86_64.tar` | Native Linux x86-64 SDKs |
+| `kobuild-Darwin-arm64.tar` | Native Apple Silicon SDKs |
+| `kobuild-readers.tar.gz` | Load with `docker load -i kobuild-readers.tar.gz` or `podman load -i kobuild-readers.tar.gz` |
+
+These three artifacts expire after seven days. Anyone with access to the run's artifacts can download them. For a trusted run, compare the file's SHA-256 with the job log. Extract the host tar into an empty directory and use that directory as `KOBUILD_RELEASE` in [Install and build](#install-and-build). The tar preserves the executable bit on `kobuild`. The image tag is `localhost/kobuild:readers-<commit SHA>`. These builds do not create a GitHub Release or push to GHCR.
+
 #### Prepare a local release
 
 First prepare the standalone Qt 5 kit below. Use Python 3.9 or later with lzma support on the producer. Keep a separate components directory for each host. Run these commands from kobuild with a new output directory.

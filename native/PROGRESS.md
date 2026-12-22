@@ -36,7 +36,7 @@ Both Kindle runtimes passed the loader and float ABI checks. The edit touched `b
 
 Both PocketBook runtimes passed the existing package checks. The edit touched `build_info.h`. Assembling the native universal ZIP took 2.81 seconds. The comparison found 295 identical entries. Both readers and both platform plugins differed. Three soft-float libraries had identical bytes but gained owner-write permission. The native hard-float reader had a RUNPATH to the soft-float directory. The pinned preset disables RPATH. All application symbols resolved. Both checks lack some indirect InkView dependencies, including `libhwconfig.so`.
 
-The Kindle and PocketBook image digests are recorded in `native/prepare.sh` and matched Kobalt's pins. The native builds used Release mode for both families.
+The Kindle and PocketBook image digests are recorded in `native/input.sh` and matched Kobalt's pins. The native builds used Release mode for both families.
 
 ### Linux component release
 
@@ -96,6 +96,14 @@ One offline Podman run verified the SDK checksums, built all six targets and pac
 Compared with the pinned builds, file lists, permissions, assets and launchers matched. The differences were compiled files, archives containing them and checksum metadata. No target added a direct runtime dependency. All strong application imports resolved. The PocketBook soft-float SDK lacked the same 11 indirect InkView libraries on both sides. The reader and platform plugin passed the pinned InkView 5.19 check.
 
 Compared with the family images, only the six reader binaries, their checksum metadata and the Kobo installer archives changed. The extracted Kobo bootstraps were identical. The tar headers differed in modification time and checksum. Each reader retained its size, dynamic symbols, float ABI and library search paths. The only differences in printable ASCII strings of at least six characters in `.rodata` were build timestamps and cache keys in two libunibreak source paths. Bytes in `.text` also changed. These checks do not establish binary reproducibility or device compatibility.
+
+### Native CI rehearsal on Linux x86-64
+
+The local run extracted eight inputs from the pinned reader images with Podman. With the container engine disabled for archive production, the Linux job reused the LLVM and Qt build trees. It packaged 18 components, the installer, the manifest and checksums into a 122,849,280-byte tar. A new installation passed the component checksums, Qt 5 compiler and Qt probes, nine generator version checks and all six ARM link checks. The installer tests also passed with a symlinked temporary directory.
+
+The image job used that Linux tar as its only SDK input. The gzip-compressed image export measured 299,591,700 bytes (285.71 MiB). This measures the complete `save` stream with `gzip -1`. The earlier 271.78 MiB figure counts the compressed layers in a local Docker directory export. After a reload, the image ID matched and the manifest and installed files passed the offline checksum checks. The CI rehearsal did not repeat the Kobalt application builds.
+
+The workflow passed actionlint. GitHub-hosted Docker, artifact transfer and a clean Apple Silicon build still need a hosted run.
 
 ### Remaining checks
 

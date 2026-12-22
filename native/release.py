@@ -57,6 +57,8 @@ def archive(output, name, files):
 
 
 def package(root, output, version):
+    # Compare resolved links to the same physical root even under a symlinked TMPDIR.
+    root = root.resolve()
     platform = (root / 'host/platform').read_text().strip()
     if not re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+[-+.a-zA-Z0-9]*', version):
         raise ValueError('Expected a release version')
@@ -141,4 +143,4 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     parser.add_argument('version')
     args = parser.parse_args()
-    package(args.components.resolve(), args.output, args.version)
+    package(args.components, args.output, args.version)

@@ -5,22 +5,17 @@ here=$(cd "$(dirname "$0")" && pwd -P)
 work=$1
 version=$2
 dest=$3
-image=$4
 src=$work/qtbase-$version
 build=$work/host-$version
 if [[ ! -d $src ]]; then
-    source "$here/../tools/engine.sh"
-    engine=$(container_engine)
     tmp=$(mktemp -d "$work/source.XXXXXX")
     trap 'rm -rf "$tmp"' EXIT
     case $version in
         6.5.2)
-            "$engine" run --rm --pull=missing --network none --read-only "$image" \
-                cat /usr/src/kobuild/qt6-source.tar.xz |
+            bash "$here/input.sh" stream "tools-$version" |
                 tar -xJf - -C "$tmp" --strip-components=2 src/qtbase ;;
         6.8.3)
-            "$engine" run --rm --pull=missing --platform linux/amd64 --network none --read-only "$image" \
-                cat /usr/src/kobuild/kindle/qtbase-everywhere-src-6.8.3.tar.xz |
+            bash "$here/input.sh" stream "tools-$version" |
                 tar -xJf - -C "$tmp" --strip-components=1 ;;
         *) exit 2 ;;
     esac

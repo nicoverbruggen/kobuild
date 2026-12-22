@@ -1,0 +1,92 @@
+name: Build native SDKs
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/native.yml'
+      - '.github/scripts/native-*.sh'
+      - 'native/**'
+      - 'nickel-qt5/native/**'
+      - 'tools/engine.sh'
+      - 'LICENSE'
+      - 'NOTICE'
+      - '!native/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inputs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash .github/scripts/native-inputs.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reader-inputs
+          path: build/native-inputs/
+          if-no-files-found: error
+          retention-days: 1
+
+  archives:
+    needs: inputs
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: Linux-x86_64
+            jobs: 3
+          - runner: macos-15
+            platform: Darwin-arm64
+            jobs: 2
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: ${{ matrix.jobs }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: reader-inputs
+          path: build/native-inputs
+      - name: Install Linux build prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build zlib1g-dev libpcre2-dev
+      - name: Build, install and test the native SDKs
+        run: bash .github/scripts/native-archives.sh "${{ matrix.platform }}" "2.0.0-ci.$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/kobuild-${{ matrix.platform }}.tar
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  readers:
+    needs: archives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: kobuild-Linux-x86_64.tar
+          skip-decompress: true
+          path: build
+      - name: Build and verify the image from the Linux artifact
+        run: bash .github/scripts/native-image.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/kobuild-readers.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

@@ -68,18 +68,11 @@ if [[ $(uname) == Darwin ]]; then
      make -j"${CMAKE_BUILD_PARALLEL_LEVEL:-2}" LIBS=-liconv)
 fi
 
-image=ghcr.io/nicoverbruggen/kobuild@sha256:27861f48f6fb92e106f2cd0d5b99a1a9d893b9bb95f391fc8940bbb7f6b55317
+inputs=$here/../../native/input.sh
+image=$(bash "$inputs" image qt5)
 if [[ ! -d original ]]; then
-    source "$here/../../tools/engine.sh"
-    engine=$(container_engine)
     tmp=$(mktemp -d original.XXXXXX)
-    "$engine" run --pull=missing --rm --read-only --network none "$image" \
-        tar -cf - -C /tc/qt5 include cxx-compat.h sysroot \
-        -C /usr/share/doc/kobuild nickeltc-common-licenses nickeltc-packages nickeltc-package-status \
-        -C /usr/lib/gcc-cross/arm-linux-gnueabihf/11 \
-        --transform='s,^\(crt.*\.o\|libgcc.*\.a\)$,gcc/\1,' \
-        crtbegin.o crtbeginS.o crtend.o crtendS.o libgcc.a libgcc_eh.a |
-        tar -xf - -C "$tmp"
+    bash "$inputs" stream qt5 | tar -xf - -C "$tmp"
     echo "$image" > "$tmp/target-image"
     mv "$tmp" original
     tmp=

@@ -93,6 +93,16 @@ class ReleaseTest(unittest.TestCase):
         release.package(self.parts, second, '2.0.0')
         self.assertEqual((self.output / 'SHA256SUMS').read_bytes(), (second / 'SHA256SUMS').read_bytes())
 
+    def test_symlinked_component_root(self):
+        alias = self.root / 'alias'
+        alias.symlink_to(self.parts, target_is_directory=True)
+        other = self.root / 'other'
+        release.package(alias, other, '2.0.0')
+        self.assertEqual((self.output / 'SHA256SUMS').read_bytes(), (other / 'SHA256SUMS').read_bytes())
+        (self.parts / 'qt5/outside').symlink_to('../../release')
+        with self.assertRaisesRegex(ValueError, 'Invalid link'):
+            release.package(alias, self.root / 'invalid', '2.0.0')
+
     def test_different_modes_are_not_shared(self):
         (self.parts / 'kindle/library').chmod(0o444)
         self.output = self.root / 'modes'
