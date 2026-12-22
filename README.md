@@ -2,6 +2,8 @@
 
 Kobalt build tooling. This repository builds SDK images for Kobo, Kindle, PocketBook, Android and the Linux desktop. The Qt5 and Qt6 SDKs target Kobo firmware 4.x and 5.x/6.x, respectively. The Android SDK builds standalone ARM64 APKs. The Linux SDK builds and tests desktop clients. Application dependencies and patches stay in the application repository.
 
+The [kobuild 2.0 plan](native/PLAN.md) covers downloadable SDKs and Docker images built from the same components. The [experimental native recipes](#experimental-standalone-qt-5-sdk) are available for testing.
+
 ## Build locally
 
 ```sh

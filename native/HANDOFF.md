@@ -4,7 +4,9 @@ Edited handoff transcript for the next build session.
 
 **Where should I resume?**
 
-Use the `codex/native-device-sdks` branch of kobuild on the SER5. Read the local workspace instructions, the workspace plan `plans/kobuild-nickel-qt5-macos.md` and the [Mac results](PROGRESS.md). The implementation hold in the original Qt 5 plan was lifted. The experiment now includes both Kobo versions, both Kindle ABIs, both PocketBook ABIs and Android ARM64. Keep application sources, CI and existing SDK images unchanged. No release or device installation is authorized by this handoff.
+Use the `codex/native-device-sdks` branch of kobuild on the SER5. Read the local workspace instructions, the [kobuild 2.0 plan](PLAN.md) and the [Mac results](PROGRESS.md). The first milestone is native Linux AMD64 validation. The workspace plan `plans/kobuild-nickel-qt5-macos.md` contains the original Qt 5 checks. Its implementation hold was lifted.
+
+Cover both Kobo versions, both Kindle ABIs, both PocketBook ABIs and Android ARM64. Keep application sources, CI and existing SDK images unchanged during validation. Record the Linux results alongside the Mac measurements before separating the shared compiler from Kobo Qt 5. No release or device installation is authorized by this handoff.
 
 **What is the first test?**
 
@@ -28,8 +30,8 @@ Kobalt's Qt 5 preset loses the override in nested compiler checks. The launcher 
 
 **What comes after Qt 5?**
 
-Follow the [other device recipes](../README.md#native-kobo-qt-6-kindle-and-pocketbook-builds). Check the Linux QtCore SONAME, generator dependencies, relocation and both universal archives. Android needs Linux paths for the Qt host and JDK. Verify the debug APK, ARM64 contents and Gradle tests. Compare clean, edited and unchanged builds with the pinned containers on the same machine. Record job counts, peak memory, compressed and installed sizes, tool versions, package metadata and ABI differences. Use the same source revision and build settings on both sides. Keep device results open until the relevant hardware is tested.
+Follow the [other device recipes](../README.md#native-kobo-qt-6-kindle-and-pocketbook-builds). Check the Linux QtCore SONAME, generator dependencies, relocation and both universal archives. Android needs Linux paths for the Qt host and JDK. Verify the debug APK, ARM64 contents and Gradle tests. Compare clean, edited and unchanged builds with the pinned containers on the same machine. Record job counts, peak memory, compressed and installed sizes, tool versions, package metadata and ABI differences. Use the same source revision and build settings on both sides.
 
-**What decisions remain?**
+**What counts as a pass?**
 
-Which physical readers are available for runtime checks? For Kobo firmware 4.x, confirm the model and firmware before testing Nickel startup, plugin loading, opening a book, turning pages and returning to Nickel. Use the `diagnose` skill for a reproducible failure and `handoff` if another session needs to continue.
+Follow the [2.0 acceptance criteria](PLAN.md#acceptance-criteria). Compare each result with the pinned pre-2.0 build. Record identical payloads by hash. For changed payloads, document the evidence for compatibility and any unresolved differences. Include both ABIs for Kindle and PocketBook even though the Mac timings sampled only one container per family. Physical device testing is optional under the 2.0 plan. This supersedes the device requirement in the original Qt 5 plan.

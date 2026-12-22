@@ -56,6 +56,12 @@ Each component row measures a separate directory. Installing the five additional
 
 Android uses the existing Qt, Android and Java installations. The desktop and Android Qt SDKs, JDK, NDK, platform 36, platform tools and build tools occupied 4.80 GiB in total. The shared Gradle cache used another 746 MiB. These are full installed tool directories. The scripts do not redistribute them or require a second copy.
 
+### Download comparison for kobuild 2.0
+
+For the [2.0 plan](PLAN.md), a single xz-compressed tar stream of the two installed Mac SDK directories measured 118,876,612 bytes (113.37 MiB). This includes LLVM, the Qt generators and all six e-reader targets. The installed files occupy about 467 MiB. Both figures exclude CMake, Ninja, pkgconf and Android. The test preserved hard links and used `xz -T 2 -6`. Separate release archives and slim Docker images remain unmeasured.
+
+The six pinned e-reader images required 4,693,970,429 bytes (4.37 GiB) of compressed registry layers, counting each digest once. The comparison used Linux ARM64 for Kobo and Linux AMD64 for Kindle and PocketBook. Docker layer histories indicated about 11.31 GiB unpacked after counting shared base layers once. The images also include the Linux environment and source archives that the native SDK measurement excludes.
+
 ### Compatibility
 
 After cleanup, all 33,484 entries in the six SDK and two Qt host tool checksum manifests passed verification. Both Kobo ZIPs, both universal ZIPs and the APK passed archive integrity checks. All seven CMake caches recorded build 2211 from the same unmodified Kobalt commit.
@@ -68,4 +74,4 @@ After cleanup, all 33,484 entries in the six SDK and two Qt host tool checksum m
 - The Android debug APK passed signature verification. All 24 native libraries used the arm64-v8a directory. The Mac Qt deployment included Qt SVG and its icon and image plugins, three more libraries than the container. The Java folder checks and all 27 Gradle unit tests passed. The Mac used Android Build Tools 36.0.0 and the ARM64 container used 36.1.0. No release credentials were used.
 - The first Android header edit left a 112,567,952-byte gap in the APK. When unused ZIP space exceeds 8 MiB, the launcher now requests fresh Gradle packaging and verifies the signature. The fixed edit and repeat both produced 156,488,643-byte APKs.
 
-Linux AMD64 native verification and physical device checks remain open. No SDK distribution, license clearance, CI migration or release is part of this experiment.
+Native Linux AMD64 validation and the full [pre-2.0 comparison](PLAN.md#acceptance-criteria) remain open. These Mac tests did not cover physical devices. No SDK distribution, license clearance, CI migration or release is part of this experiment.
