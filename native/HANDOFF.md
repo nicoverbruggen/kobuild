@@ -5,7 +5,7 @@
 Copy this block into a new session in the Project E-Ink workspace on the SER5.
 
 ```text
-/goal Implement kobuild 2.0 on the SER5. Deliver downloadable native SDKs and slim Docker images built from the same pinned components. Work in repos/tools/kobuild on codex/native-device-sdks. Read the applicable workspace and repository instructions, then native/PLAN.md, native/HANDOFF.md and native/PROGRESS.md. Follow the 2.0 plan if the original Qt 5 plan differs.
+/goal Implement kobuild 2.0 on the SER5. Deliver downloadable native SDKs and slim Docker images built from the same pinned components. Work in repos/tools/kobuild on rework/native-sdks. Read the applicable workspace and repository instructions, then native/PLAN.md, native/HANDOFF.md and native/PROGRESS.md. Follow the 2.0 plan if the original Qt 5 plan differs.
 
 Start on native Linux AMD64. Follow the workspace build limits and keep heavy jobs sequential. Prove the existing Kobo Qt 5 compiler, linker and Qt generators work after relocation. Build and package Kobalt with Docker unavailable. Repeat for Kobo Qt 6, Kindle armhf and softfp, PocketBook softfp and armhf, and Android ARM64. Keep Android optional. Record this baseline before changing the SDK layout.
 
@@ -22,7 +22,7 @@ Work autonomously through all attainable checks. There is no time limit or fixed
 
 **Where should I resume?**
 
-Use the `codex/native-device-sdks` branch of kobuild on the SER5. Read the local workspace instructions, the [kobuild 2.0 plan](PLAN.md) and the [Mac results](PROGRESS.md). The first milestone is native Linux AMD64 validation. The workspace plan `plans/kobuild-nickel-qt5-macos.md` contains the original Qt 5 checks. Its implementation hold was lifted.
+Use the `rework/native-sdks` branch of kobuild on the SER5. Read the local workspace instructions, the [kobuild 2.0 plan](PLAN.md) and the [Mac results](PROGRESS.md). The first milestone is native Linux AMD64 validation. The workspace plan `plans/kobuild-nickel-qt5-macos.md` contains the original Qt 5 checks. Its implementation hold was lifted.
 
 Cover both Kobo versions, both Kindle ABIs, both PocketBook ABIs and Android ARM64. Keep application sources, CI and existing SDK images unchanged during validation. Record the Linux results alongside the Mac measurements before separating the shared compiler from Kobo Qt 5. No release or device installation is authorized by this handoff.
 
