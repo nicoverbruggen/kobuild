@@ -21,6 +21,10 @@ read -r commit modified KOBALT_RESOLVED_VERSION <<< "$info"
 KOBALT_BUILD_NUMBER=$(cmake -DPRINT_BUILD_NUMBER=ON -P cmake/source-info.cmake)
 export KOBALT_BUILD_NUMBER KOBALT_RESOLVED_VERSION
 cache=$(cmake -P dependencies/cache.cmake)
+identity=$(cat "$sdk/sdk-id")
+if [[ -f $sdk/../host/sdk-id && -f $sdk/../tools-5.2.1/sdk-id ]]; then
+    identity="$(cat "$sdk/../host/sdk-id")-$identity-$(cat "$sdk/../tools-5.2.1/sdk-id")"
+fi
 # Assertions and diagnostic messages can contain __FILE__ even after strip.
 maps="-ffile-prefix-map=$PWD=. -ffile-prefix-map=$cache=dependencies -ffile-prefix-map=$sdk=sdk"
 
@@ -33,7 +37,7 @@ cmake -S . -B "$out" -G Ninja --toolchain "$sdk/toolchain.cmake" \
     '-DCMAKE_C_COMPILER_LAUNCHER=env;KOBUILD_KOBALT=1' \
     '-DCMAKE_CXX_COMPILER_LAUNCHER=env;KOBUILD_KOBALT=1' \
     -DKOBALT_COMMIT="$commit" -DKOBALT_COMMIT_MODIFIED="$modified" \
-    -DKOBALT_BUILD_NUMBER="$KOBALT_BUILD_NUMBER" -DKOBALT_SDK_ID="$(cat "$sdk/sdk-id")" \
+    -DKOBALT_BUILD_NUMBER="$KOBALT_BUILD_NUMBER" -DKOBALT_SDK_ID="$identity" \
     -DKOBALT_DEPENDENCY_JOBS="${KOBALT_DEPENDENCY_JOBS:-2}" \
     -DKOBALT_KOBO_NM="$sdk/bin/llvm-nm"
 cmake --build "$out" --target check-package

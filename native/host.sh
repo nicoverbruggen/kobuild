@@ -9,15 +9,17 @@ image=$4
 src=$work/qtbase-$version
 build=$work/host-$version
 if [[ ! -d $src ]]; then
+    source "$here/../tools/engine.sh"
+    engine=$(container_engine)
     tmp=$(mktemp -d "$work/source.XXXXXX")
     trap 'rm -rf "$tmp"' EXIT
     case $version in
         6.5.2)
-            docker run --rm --pull=missing --network none --read-only "$image" \
+            "$engine" run --rm --pull=missing --network none --read-only "$image" \
                 cat /usr/src/kobuild/qt6-source.tar.xz |
                 tar -xJf - -C "$tmp" --strip-components=2 src/qtbase ;;
         6.8.3)
-            docker run --rm --pull=missing --platform linux/amd64 --network none --read-only "$image" \
+            "$engine" run --rm --pull=missing --platform linux/amd64 --network none --read-only "$image" \
                 cat /usr/src/kobuild/kindle/qtbase-everywhere-src-6.8.3.tar.xz |
                 tar -xJf - -C "$tmp" --strip-components=1 ;;
         *) exit 2 ;;

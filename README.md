@@ -33,9 +33,63 @@ docker run --rm -v "$PWD:/work" -w /work localhost/kobuild:nickel-qt6 \
     sh -c 'cmake -S . -B build/nickel-qt6 -G Ninja && cmake --build build/nickel-qt6 --parallel 2'
 ```
 
+### Experimental 2.0 components
+
+Use a private release directory for testing. There is no public 2.0 release. See [the comparison results](native/PROGRESS.md) for verified hosts and open checks. Keep the existing pinned images for production.
+
+One host kit supplies Clang 20.1.8, LLD and the LLVM binary tools for all six ARM32 readers. Each target has its own system headers, runtime libraries, GCC support objects and float ABI. Kindle and PocketBook share the Qt 6.8.3 generators. Kobo uses Qt 5.2.1 or 6.5.2. Android uses its own NDK compiler.
+
+#### Install and build
+
+Use the matching host release. Copy `kobuild` and `install.cmake` together to a directory on your PATH. Verify both files against a trusted copy of `SHA256SUMS` before running them. The installer uses Bash and CMake 3.22 or later. Set `KOBUILD_HOME` to an absolute, dedicated directory without spaces on a filesystem that supports hard links. For HTTPS, set `KOBUILD_RELEASE` to the release asset base URL and `KOBUILD_MANIFEST_SHA256` to the trusted digest of its `manifest.json`. A local directory can use the same pin.
+
+```sh
+export KOBUILD_HOME="$PWD/build/reader-sdk"
+export KOBUILD_RELEASE=/absolute/path/to/release
+kobuild install kindle
+kobuild install pocketbook
+kobuild update
+```
+
+Install one or more of `kobo`, `kindle`, `pocketbook` and `android`, or use `kobuild install --all`. To update, select the new release and its digest, then run `kobuild update`. Each install retains the selected families. The installer checks cached downloads, fetches changed archives and switches `current` only after extraction and link checks succeed. The archive cache and older installations remain under `KOBUILD_HOME`. Use a fresh build directory after moving or changing the SDK.
+
+E-reader builds need Ninja, Git, Make, pkg-config, patch, host binutils for Autotools, GNU tar and standard shell tools. Linux needs a compatible glibc, libstdc++, zlib and PCRE2-16. The Mac host archive includes GNU tar. Use a configured Kobalt OSS checkout with a matching font table. To prepare the table and dependency downloads before going offline, install Kobalt's desktop Qt build prerequisites and run `kobuild prepare` from that checkout. Alternatively, supply the matching table through `KOBALT_FONT_TABLE` and run `cmake -P dependencies/prepare-archives.cmake`.
+
+```sh
+kobuild build kindle
+kobuild build kindle-softfp
+kobuild archive kindle
+kobuild build pocketbook
+kobuild build pocketbook-armhf
+kobuild archive pocketbook
+```
+
+For Kobo use `kobuild build qt5` or `kobuild build qt6`. For Android use `kobuild build android` with the [local Android prerequisites](#native-android-debug-apk). The Android component installs the build scripts only. Set `KOBUILD_BUILD_ROOT` to an absolute output directory under the checkout's `build/` to override the default `build/kobuild`. Keep both runtimes of each universal ZIP at the same source revision and build number.
+
+#### Prepare a local release
+
+First prepare the standalone Qt 5 kit below. Use Python 3.9 or later with lzma support on the producer. Keep a separate components directory for each host. Run these commands from kobuild with a new output directory.
+
+```sh
+root="$PWD/build/components"
+bash native/components.sh "$SDK" "$root"
+for target in qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
+    bash native/prepare.sh "$target" build/device-work "$root" "$root/host" || exit 1
+done
+python3 native/release.py "$root" build/release 2.0.0-dev
+python3 -B native/test-release.py
+python3 -B tools/test-compare-packages.py
+```
+
+The manifest lists the host, families, revisions, sizes and checksums. The producer groups identical target files by the families that need them. The installer restores them as hard links. The archives include notices. The source and redistribution checks in [NOTICE](NOTICE) and [the plan](native/PLAN.md) remain necessary before distribution.
+
+On native Linux, run `bash native/image.sh build/release kindle` to build `localhost/kobuild:dev-kindle`. Use `kobo` or `pocketbook` for the other families. Use `android` to add the Android launcher to the pinned Android image. It reuses the full Android toolset. Pass a third argument to override the local tag. Build from the release for that host. The image installs the same verified archives and adds Linux build prerequisites. Run `kobuild build TARGET` or `kobuild archive FAMILY` inside the container with Kobalt OSS mounted at `/work`. Use separate build directories for container and native runs. With rootless Podman use `--userns=keep-id`. On SELinux systems choose a mount label appropriate for the checkout. The shared `:z` label persists on the mounted files.
+
 ### Experimental standalone Qt 5 SDK
 
-The recipe targets Apple Silicon macOS and x86-64 Linux. Use a native C++17 compiler and development headers, CMake 3.22 or later, Ninja, Python 3 for LLVM, Make, zlib development files, curl and tar with xz support. Docker supplies the target files once. Use a separate build directory per host and source revision. Choose a destination that does not exist yet.
+The recipe targets Apple Silicon macOS and x86-64 Linux. Use a native C++17 compiler and development headers, CMake 3.22 or later, Ninja, Python 3 for LLVM, Make, zlib development files, curl and tar with xz support. Docker or Podman supplies the target files once. Use a separate build directory per host and source revision. Choose a destination that does not exist yet.
+
+The preparation scripts use the same engine selection as `build.sh`. Set `CONTAINER_ENGINE=podman` to select Podman explicitly. In Distrobox, a `podman` command that forwards to the host through `distrobox-host-exec` works for extraction. The scripts stream files through standard output. They do not mount the checkout during extraction.
 
 ```sh
 export SDK="$PWD/build/native-nickel-qt5"
@@ -54,7 +108,7 @@ After changes to fonts or font inspection code, regenerate the table. To prepare
 
 ### Native Kobo Qt 6, Kindle and PocketBook builds
 
-These experimental SDKs share the ARM compiler from the standalone Qt 5 SDK above. The Mac build uses Apple Silicon and the Xcode command line tools. Linux x86-64 still needs native validation. The pinned Kindle and PocketBook images only run on Linux AMD64, so Docker on Apple Silicon needs AMD64 support for extraction. Once prepared, the tools run directly on the host.
+These experimental SDKs share the ARM compiler from the standalone Qt 5 SDK above. The Mac build uses Apple Silicon and the Xcode command line tools. The pinned Kindle and PocketBook images only run on Linux AMD64, so Docker on Apple Silicon needs AMD64 support for extraction. Once prepared, the tools run directly on the host.
 
 From kobuild, set `SDK` as above and prepare the targets you need. Use a fresh install directory when changing the recipe. Keep the Qt source and build cache separate from the installed SDKs. Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit compiler jobs.
 
@@ -77,9 +131,9 @@ bash "$DEVICES/bin/archive.sh" kindle
 bash "$DEVICES/bin/archive.sh" pocketbook
 ```
 
-### Native Android debug APK on Apple Silicon
+### Native Android debug APK
 
-Run `bash /path/to/kobuild/native/android.sh` from Kobalt OSS with the same font table. The script also ships in `$DEVICES/bin`. It uses Qt 6.11.3 for macOS and Android ARM64, JDK 21, Android platform 36, Build Tools 36.0.0, NDK 27.2.12479018 and platform tools. Set `QT_HOST_PATH`, `QT_ANDROID_ARM64_PATH`, `JAVA_HOME` and `ANDROID_HOME` if the defaults in [android.sh](native/android.sh) differ from your installation. Gradle and the application dependencies need network access on the first run. The script runs the Java checks, builds the debug APK, runs the Gradle unit tests and verifies the APK signature. It leaves release signing to the existing release workflow.
+Run `bash /path/to/kobuild/native/android.sh` from Kobalt OSS with the same font table. The script also ships in `$DEVICES/bin`. It uses Qt 6.11.3 for the host and Android ARM64, JDK 21, Android platform 36, Build Tools 36.0.0, NDK 27.2.12479018 and platform tools. Set `QT_HOST_PATH`, `QT_ANDROID_ARM64_PATH`, `JAVA_HOME` and `ANDROID_HOME` if the defaults in [android.sh](native/android.sh) differ from your installation. On Linux, set all four paths. Use a complete Perl installation for OpenSSL (including FindBin and Time::Piece) and unzip for the APK size check. Gradle and the application dependencies need network access on the first run. The script runs the Java checks, builds the debug APK, runs the Gradle unit tests and verifies the APK signature. It leaves release signing to the existing release workflow.
 
 ## Releases
 

@@ -1,14 +1,17 @@
 cmake_minimum_required(VERSION 3.22)
-# Each target can be removed independently. Hard-link identical data files
-# where installed targets overlap, particularly the hard-float Qt libraries.
+# Preserve the standalone recipe's shared installation. The component
+# producer must see the original modes. It shares files only when both the
+# content and permissions match, independent of target preparation order.
 file(GLOB_RECURSE paths RELATIVE "${root}" "${root}/*")
 get_filename_component(parent "${root}" DIRECTORY)
 set(peers "")
-foreach(target kindle kindle-softfp pocketbook pocketbook-armhf qt6)
-    if(EXISTS "${parent}/${target}/sdk-id")
-        list(APPEND peers "${parent}/${target}")
-    endif()
-endforeach()
+if(NOT EXISTS "${parent}/host/platform")
+    foreach(target kindle kindle-softfp pocketbook pocketbook-armhf qt6)
+        if(EXISTS "${parent}/${target}/sdk-id")
+            list(APPEND peers "${parent}/${target}")
+        endif()
+    endforeach()
+endif()
 set(sums "")
 set(links "")
 foreach(path IN LISTS paths)

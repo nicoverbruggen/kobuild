@@ -68,6 +68,4 @@ else
     fi
 fi
 map_tree /usr/share/doc/kobuild licenses /usr/share/doc/kobuild/*
-# The PocketBook sysroot has read-only directories. The owner must be able
-# to replace duplicate files with hard links and clean up partial installs.
-tar --mode=u+rwX -cf - "${args[@]}" "${files[@]}"
+tar -cf - "${args[@]}" "${files[@]}"

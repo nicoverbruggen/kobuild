@@ -2,7 +2,7 @@
 # CMake, Blaze and Autotools all invoke this driver. Keep their ABI identical.
 set -euo pipefail
 target=$(cd "$(dirname "$0")/.." && pwd -P)
-arm=${KOBUILD_ARM_SDK:?Set KOBUILD_ARM_SDK to the native Kobo Qt 5 SDK}
+arm=${KOBUILD_ARM_SDK:?Set KOBUILD_ARM_SDK to the host tool directory}
 root=$target/sysroot
 read -r triple abi < "$target/target"
 case "${1:-}" in
@@ -27,6 +27,10 @@ fi
 if [[ $0 == *++ ]]; then
     driver=clang++
     extra=(-isystem "$target/cxx" -isystem "$target/cxx/$triple" -isystem "$target/cxx/backward")
+fi
+# Match the pinned Ubuntu cross compiler's defaults on Kobo only.
+if [[ $triple == arm-linux-gnueabihf ]]; then
+    set -- -fstack-protector-strong -D_FORTIFY_SOURCE=2 "$@"
 fi
 if [[ $abi == hard ]]; then
     arch=arm-linux-gnueabihf

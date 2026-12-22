@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Copy this launcher and install.cmake together. Run builds from Kobalt OSS.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd -P)
+prefix=${KOBUILD_HOME:?Set KOBUILD_HOME to an SDK installation directory}
+[[ $prefix == /* ]] || { echo "Use an absolute KOBUILD_HOME" >&2; exit 2; }
+case ${1:-} in
+    install|update)
+        action=$1
+        shift
+        exec cmake -Dprefix="$prefix" -Daction="$action" -Dplatform="$(uname -s)-$(uname -m)" \
+            -P "$here/install.cmake" -- "$@" ;;
+    build|archive|prepare) ;;
+    *) echo "Usage: kobuild install FAMILY...|--all | update | prepare | build TARGET | archive FAMILY" >&2; exit 2 ;;
+esac
+root=$(cd "$prefix/current" && pwd -P) || { echo "Run kobuild install first" >&2; exit 1; }
+echo "kobuild $(cat "$root/version") ($root)"
+export KOBUILD_BUILD_ROOT="${KOBUILD_BUILD_ROOT:-$PWD/build/kobuild}"
+[[ $KOBUILD_BUILD_ROOT == /* ]] || { echo "Use an absolute KOBUILD_BUILD_ROOT" >&2; exit 2; }
+case $1 in
+    prepare)
+        cmake -P dependencies/prepare-archives.cmake
+        case $(uname -s) in Darwin) preset=mac ;; Linux) preset=linux ;; *) exit 2 ;; esac
+        fonts=$KOBUILD_BUILD_ROOT/font-metadata
+        cmake --preset "$preset" -B "$fonts" -DBUILD_TESTING=OFF -DKOBALT_FONT_TOOL_ONLY=ON \
+            -DKOBALT_DEPENDENCY_JOBS="${KOBALT_DEPENDENCY_JOBS:-2}"
+        cmake --build "$fonts" --target kobalt-font-metadata
+        exit ;;
+    archive) exec bash "$root/bin/archive.sh" "${2:?Expected kindle or pocketbook}" ;;
+esac
+if [[ -f $KOBUILD_BUILD_ROOT/font-metadata/bundled_font_data.inc ]]; then
+    export KOBALT_FONT_TABLE="${KOBALT_FONT_TABLE:-$KOBUILD_BUILD_ROOT/font-metadata/bundled_font_data.inc}"
+fi
+target=${2:?Expected a device target}
+case $target in
+    qt5|qt6) family=kobo ;;
+    kindle|kindle-softfp) family=kindle ;;
+    pocketbook|pocketbook-armhf) family=pocketbook ;;
+    android) family=android ;;
+    *) echo "Unknown target: $target" >&2; exit 2 ;;
+esac
+if ! grep -Fxq "$family" "$root/families"; then
+    echo "Missing SDK. Run kobuild install $family" >&2
+    exit 1
+fi
+case $target in
+    android) exec bash "$root/bin/android.sh" ;;
+    qt5) exec bash "$root/qt5/bin/kobalt.sh" "$root/qt5" "$KOBUILD_BUILD_ROOT/qt5" \
+        "${KOBALT_FONT_TABLE:-build/font-metadata/bundled_font_data.inc}" ;;
+    *) exec bash "$root/bin/build.sh" "$target" "$root/host" "$root" ;;
+esac

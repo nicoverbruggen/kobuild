@@ -20,6 +20,14 @@ list(TRANSFORM sources PREPEND "${src}/")
 # below select the same reduced QtCore API as bootstrap.pro.
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/QtCore/qconfig.h" CONTENT "#define QT_STATIC\n")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/QtCore/qfeatures.h" CONTENT "")
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # GCC 16 applies the break in Qt 5.2's statement expression to the
+    # outer loop. moc sees only argv[0]. Use Qt's portable foreach loop.
+    file(READ "${src}/corelib/global/qglobal.h" global)
+    string(REPLACE "#if defined(Q_CC_GNU) && !defined(Q_CC_INTEL) && !defined(Q_CC_RVCT)"
+        "#if 0" global "${global}")
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/QtCore/qglobal.h" CONTENT "${global}" @ONLY)
+endif()
 include(../traits.cmake)
 qt_traits("${src}/corelib/global/qtypetraits.h" "${CMAKE_CURRENT_BINARY_DIR}/QtCore/qtypetraits.h")
 add_library(bootstrap STATIC ${sources})

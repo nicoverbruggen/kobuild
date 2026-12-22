@@ -1,0 +1,112 @@
+"""Exercise the local installer with small fixture archives and no network."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+import release
+
+
+class ReleaseTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.parts = self.root / 'parts'
+        self.home = self.root / 'home'
+        self.current = self.home / 'current'
+        self.output = self.root / 'release'
+        for part in ('host', 'tools-5.2.1', 'tools-6.5.2', 'tools-6.8.3',
+                     *sum(release.TARGETS.values(), [])):
+            folder = self.parts / part
+            folder.mkdir(parents=True)
+            (folder / 'sdk-id').write_text(part)
+            (folder / 'links').touch()
+            (folder / 'target-image').write_text('test-' + part)
+        (self.parts / 'host/platform').write_text(os.uname().sysname + '-' + os.uname().machine)
+        for target in ('kindle', 'pocketbook-armhf'):
+            folder = self.parts / target
+            (folder / 'library').write_text('common')
+            (folder / 'host').symlink_to('../tools-6.8.3')
+            (folder / 'links').write_text('host -> ../tools-6.8.3\n')
+        (self.parts / 'qt5/doc').mkdir()
+        (self.parts / 'qt5/alias').symlink_to('doc')
+        (self.parts / 'qt5/links').write_text('alias -> doc\n')
+        release.package(self.parts, self.output, '2.0.0')
+
+    def run_cli(self, *args, success=True, pin=''):
+        result = subprocess.run([self.output / 'kobuild', *args], text=True,
+                                env={**os.environ, 'KOBUILD_HOME': str(self.home),
+                                     'KOBUILD_RELEASE': str(self.output), 'KOBUILD_MANIFEST_SHA256': pin},
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(result.returncode == 0, success, result.stdout)
+        return result.stdout
+
+    def test_select_and_relocate(self):
+        self.run_cli('install', 'kindle')
+        self.assertFalse((self.current / 'qt5').exists())
+        self.assertFalse((self.current / 'pocketbook-armhf').exists())
+        self.assertEqual((self.current / 'kindle/library').read_text(), 'common')
+        self.assertIn('fetched 0 component bytes', self.run_cli('install', 'kindle'))
+        self.run_cli('install', 'pocketbook')
+        moved = self.root / 'moved'
+        self.home.rename(moved)
+        root = moved / 'current'
+        self.assertTrue((root / 'kindle/library').samefile(root / 'pocketbook-armhf/library'))
+        self.assertTrue((root / 'kindle/host').samefile(root / 'tools-6.8.3'))
+
+    def test_update(self):
+        self.run_cli('install', '--all')
+        original = self.current.resolve()
+        (self.parts / 'kindle/sdk-id').write_text('changed')
+        self.output = self.root / 'next'
+        release.package(self.parts, self.output, '2.0.1')
+        archive = self.output / 'kindle.tar.xz'
+        data = archive.read_bytes()
+        archive.write_bytes(b'bad')
+        self.run_cli('update', success=False)
+        self.assertEqual(self.current.resolve(), original)
+        archive.write_bytes(data)
+        # Simulate interruption just before the atomic symlink switch.
+        (self.home / '.next').symlink_to('unfinished')
+        self.run_cli('update', pin='0' * 64, success=False)
+        self.assertEqual(self.current.resolve(), original)
+        pin = hashlib.sha256((self.output / 'manifest.json').read_bytes()).hexdigest()
+        self.assertIn(f'fetched {len(data)} component bytes', self.run_cli('update', pin=pin))
+        self.assertEqual((self.current / 'kindle/sdk-id').read_text(), 'changed')
+
+    def test_reproducible(self):
+        second = self.root / 'second'
+        (self.parts / 'kindle/library').touch()
+        release.package(self.parts, second, '2.0.0')
+        self.assertEqual((self.output / 'SHA256SUMS').read_bytes(), (second / 'SHA256SUMS').read_bytes())
+
+    def test_different_modes_are_not_shared(self):
+        (self.parts / 'kindle/library').chmod(0o444)
+        self.output = self.root / 'modes'
+        release.package(self.parts, self.output, '2.0.1')
+        self.run_cli('install', 'kindle', 'pocketbook')
+        first = self.current / 'kindle/library'
+        second = self.current / 'pocketbook-armhf/library'
+        self.assertFalse(first.samefile(second))
+        self.assertEqual(first.stat().st_mode & 0o777, 0o444)
+        self.assertTrue(second.stat().st_mode & 0o200)
+
+    def test_bad_cache_is_replaced(self):
+        self.run_cli('install', 'android')
+        archive, = (self.home / 'cache').glob('*.tar.xz')
+        archive.write_bytes(b'corrupted')
+        self.assertIn('Fetching bin', self.run_cli('update'))
+        self.assertEqual(archive.read_bytes(), (self.output / 'bin.tar.xz').read_bytes())
+
+    def test_android_is_independent(self):
+        self.run_cli('install', 'android')
+        self.assertTrue((self.current / 'bin/android.sh').is_file())
+        self.assertFalse((self.current / 'host').exists())
+        self.run_cli('install', 'unknown', success=False)
+
+
+if __name__ == '__main__':
+    unittest.main()

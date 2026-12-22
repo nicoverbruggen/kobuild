@@ -18,6 +18,13 @@ test -x "$JAVA_HOME/bin/java"
 test -x "$QT_HOST_PATH/bin/androiddeployqt"
 test -d "$ANDROID_NDK_ROOT"
 cmake -DOUTPUT="$out/user-folders-tests" -P cmake/android/check-user-folders.cmake
+# Keep debug line tables usable without embedding the machine's checkout,
+# dependency cache or SDK installation paths in the distributed APK.
+cache=$(cmake -P dependencies/cache.cmake)
+maps="-ffile-prefix-map=$PWD=. -ffile-prefix-map=$cache=dependencies"
+maps+=" -ffile-prefix-map=$ANDROID_HOME=android-sdk -ffile-prefix-map=$QT_ANDROID_ARM64_PATH=qt-android"
+maps+=" -ffile-prefix-map=$QT_HOST_PATH=qt-host"
+options+=("-DCMAKE_C_FLAGS=$maps" "-DCMAKE_CXX_FLAGS=$maps")
 cmake --preset android -B "$out" -DKOBALT_ANDROID_RELEASE=OFF "${options[@]}" \
     -DKOBALT_SDK_ID="$(uname -s)-$(uname -m)-android-27.2.12479018-qt6.11.3"
 cmake --build "$out" --target apk

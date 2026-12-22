@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Usage: bash prepare.sh BUILD_DIRECTORY SDK_DIRECTORY [shared|static]
 # Run once per native host. Reserve BUILD_DIRECTORY for this SDK revision.
-# Docker is only used to read the pinned target image below. The installed
+# Docker or Podman reads the pinned target image below. The installed
 # tools need no checkout of kobuild, Docker daemon or source build trees.
 set -euo pipefail
 case $(uname -sm) in
-    "Darwin arm64"|"Linux x86_64") ;;
-    *) echo "Use a native Apple Silicon Mac or x86-64 Linux host" >&2; exit 1 ;;
+    "Darwin arm64"|"Linux x86_64"|"Linux aarch64") ;;
+    *) echo "Use a native Apple Silicon Mac or x86-64/ARM64 Linux host" >&2; exit 1 ;;
 esac
 if [[ $# -lt 2 || $# -gt 3 ]]; then
     echo "Usage: bash prepare.sh BUILD_DIRECTORY SDK_DIRECTORY [shared|static]" >&2
@@ -70,8 +70,10 @@ fi
 
 image=ghcr.io/nicoverbruggen/kobuild@sha256:27861f48f6fb92e106f2cd0d5b99a1a9d893b9bb95f391fc8940bbb7f6b55317
 if [[ ! -d original ]]; then
+    source "$here/../../tools/engine.sh"
+    engine=$(container_engine)
     tmp=$(mktemp -d original.XXXXXX)
-    docker run --pull=missing --rm --read-only --network none "$image" \
+    "$engine" run --pull=missing --rm --read-only --network none "$image" \
         tar -cf - -C /tc/qt5 include cxx-compat.h sysroot \
         -C /usr/share/doc/kobuild nickeltc-common-licenses nickeltc-packages nickeltc-package-status \
         -C /usr/lib/gcc-cross/arm-linux-gnueabihf/11 \

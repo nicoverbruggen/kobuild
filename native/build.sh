@@ -3,7 +3,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 target=${1:?Expected target}
-KOBUILD_ARM_SDK=$(cd "${2:?Expected native Qt 5 SDK}" && pwd -P)
+KOBUILD_ARM_SDK=$(cd "${2:?Expected ARM compiler directory}" && pwd -P)
 export KOBUILD_ARM_SDK
 sdk=$(cd "${3:?Expected device SDK root}/$target" && pwd -P)
 export PATH="$KOBUILD_ARM_SDK/bin:$PATH"
@@ -25,6 +25,15 @@ case $target in
     pocketbook|pocketbook-armhf) product=pocketbook; type=Release
         options+=(-DCMAKE_INSTALL_PREFIX="$out/package") ;;
     *) echo "Unknown device target: $target" >&2; exit 2 ;;
+esac
+case $target in
+    pocketbook-armhf)
+        # The universal ZIP keeps hard-float libraries in lib-armhf. The
+        # default reader RPATH would point at its soft-float sibling.
+        options+=(-DCMAKE_SKIP_RPATH=ON -DZLIB_ROOT="$sdk/runtime") ;;
+    kindle|kindle-softfp|pocketbook)
+        # Match the GNU linker's DT_RPATH lookup for indirect dependencies.
+        options+=(-DCMAKE_EXE_LINKER_FLAGS=-Wl,--disable-new-dtags) ;;
 esac
 cache=$(cmake -P dependencies/cache.cmake)
 maps="-ffile-prefix-map=$PWD=. -ffile-prefix-map=$cache=dependencies -ffile-prefix-map=$sdk=sdk -ffile-prefix-map=$KOBUILD_ARM_SDK=llvm"

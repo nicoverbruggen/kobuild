@@ -5,12 +5,16 @@ here=$(cd "$(dirname "$0")" && pwd -P)
 sdk=$(cd "$1" && pwd -P)
 build=$2
 case $(uname -sm) in
-    "Darwin arm64") arch='Mach-O 64-bit executable arm64' ;;
-    "Linux x86_64") arch='ELF 64-bit.*x86-64' ;;
+    "Darwin arm64") format='Mach-O arm64' ;;
+    "Linux aarch64") format='elf64-littleaarch64' ;;
+    "Linux x86_64") format='elf64-x86-64' ;;
     *) echo "Unsupported native host" >&2; exit 1 ;;
 esac
 for tool in "$sdk"/bin/{clang,ld.lld,llvm-ar,llvm-strip,llvm-readelf,llvm-nm} "$sdk"/sysroot/usr/bin/{moc,rcc,uic}; do
-    file -L "$tool" | grep -E "$arch"
+    "$sdk/bin/llvm-readobj" --file-headers "$tool" | grep -Fx "Format: $format"
+done
+for tool in moc rcc uic; do
+    "$sdk/sysroot/usr/bin/$tool" --version </dev/null 2>&1 | grep -Fx "$tool 5.2.1"
 done
 for source in "$sdk"/sysroot/usr/lib/libQt5*.so.5.2.1; do
     "$sdk/bin/llvm-readelf" -d "$source" | awk -F'[][]' '/NEEDED/ {print $2}' |
