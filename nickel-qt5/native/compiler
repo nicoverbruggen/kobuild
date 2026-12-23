@@ -21,6 +21,8 @@ case "$0" in
             -isystem "$cxx" -isystem "$cxx/arm-nickel-linux-gnueabihf" "$@" ;;
     *) driver=clang ;;
 esac
+overlay=$sdk/sysroot/usr/include/netfilter.yaml
+if [ -f "$overlay" ]; then set -- -ivfsoverlay "$overlay" "$@"; fi
 exec "$bin/$driver" --target=arm-linux-gnueabihf -march=armv7-a -mthumb -mfpu=neon -mfloat-abi=hard \
     --sysroot="$sdk/sysroot" -nostdinc --start-no-unused-arguments \
     -idirafter "$sdk/lib/clang/20/include" -idirafter "$sdk/sysroot/usr/include" \

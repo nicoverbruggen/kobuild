@@ -37,6 +37,8 @@ if [[ $abi == hard ]]; then
 else
     arch=arm-linux-gnueabi
 fi
+overlay=$root/usr/include/netfilter.yaml
+if [[ -f $overlay ]]; then set -- -ivfsoverlay "$overlay" "$@"; fi
 exec "$arm/bin/$driver" --target="$arch" -march=armv7-a -mthumb -mfpu=neon -mfloat-abi="$abi" \
     --sysroot="$root" -nostdinc --start-no-unused-arguments \
     "${extra[@]}" -isystem "$arm/lib/clang/20/include" -isystem "$root/usr/include" \

@@ -72,12 +72,15 @@ inputs=$here/../../native/input.sh
 image=$(bash "$inputs" image qt5)
 if [[ ! -d original ]]; then
     tmp=$(mktemp -d original.XXXXXX)
-    bash "$inputs" stream qt5 | tar -xf - -C "$tmp"
+    bash "$inputs" stream qt5 | bash "$here/../../native/unpack.sh" "$tmp" "$work/tar-build/src/tar"
     echo "$image" > "$tmp/target-image"
     mv "$tmp" original
     tmp=
 elif [[ $(cat original/target-image) != "$image" ]]; then
     echo "Target image changed. Use a fresh build directory." >&2
+    exit 1
+elif [[ $(uname) == Darwin && ! -f original/sysroot/usr/include/netfilter.yaml ]]; then
+    echo "The cached Qt 5 input predates case-sensitive header support. Use a fresh build directory." >&2
     exit 1
 fi
 cmake -G Ninja -S "$here/qt" -B qt-build -DQTBASE="$work/qt" -DCMAKE_BUILD_TYPE=MinSizeRel

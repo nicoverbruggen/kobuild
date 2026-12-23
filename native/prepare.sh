@@ -25,7 +25,7 @@ sdk=$dest/$target
 if [[ -e $sdk ]]; then echo "Choose a fresh SDK directory: $sdk" >&2; exit 1; fi
 tmp=$(mktemp -d "$dest/$target.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-bash "$here/input.sh" stream "$target" | tar -xf - -C "$tmp"
+bash "$here/input.sh" stream "$target" | bash "$here/unpack.sh" "$tmp" "$arm/bin/tar"
 # PocketBook ships read-only directories. Allow deduplication and cleanup
 # without changing the modes of libraries that go into the final ZIP.
 find "$tmp" -type d -exec chmod u+rwx {} +

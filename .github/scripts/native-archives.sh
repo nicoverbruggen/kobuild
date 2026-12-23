@@ -37,12 +37,18 @@ for version in 5.2.1 6.5.2 6.8.3; do
     done
 done
 export KOBUILD_ARM_SDK="$PWD/host"
-for target in qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
+for target in qt5 qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
+    driver="$target/bin/c++"
+    if [[ $target == qt5 ]]; then driver=qt5/bin/kobo-c++; fi
     case "$target" in kindle-softfp|pocketbook) abi=0x5000200 ;; *) abi=0x5000400 ;; esac
     echo "Linking $target"
+    # The two Linux headers differ only in case and define different types.
     echo '#include <vector>
+#include <linux/netfilter/xt_DSCP.h>
+#include <linux/netfilter/xt_dscp.h>
+static_assert(sizeof(xt_DSCP_info) > 0 && sizeof(xt_dscp_info) > 0);
 int main() { return std::vector<int>().size(); }' |
-        "$target/bin/c++" -std=c++17 -x c++ - -o "$work/probe"
+        "$driver" -O2 -std=c++17 -x c++ - -o "$work/probe"
     host/bin/llvm-readelf -h "$work/probe" | grep -E "Flags: +$abi$"
 done
 shasum -a 256 "$bundle"
