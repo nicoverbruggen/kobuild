@@ -27,28 +27,5 @@ tar -xf "$bundle" -C "$KOBUILD_RELEASE"
 (cd "$KOBUILD_RELEASE" && shasum -a 256 -c SHA256SUMS)
 "$KOBUILD_RELEASE/kobuild" install kobo kindle pocketbook
 bash nickel-qt5/native/check.sh "$KOBUILD_HOME/current/qt5" "$work/check"
-cd "$KOBUILD_HOME/current"
-for sums in */SHA256SUMS; do
-    (cd "${sums%/*}" && shasum -a 256 --quiet -c SHA256SUMS)
-done
-for version in 5.2.1 6.5.2 6.8.3; do
-    for tool in moc rcc uic; do
-        "tools-$version/libexec/$tool" --version </dev/null 2>&1 | grep -Fx "$tool $version"
-    done
-done
-export KOBUILD_ARM_SDK="$PWD/host"
-for target in qt5 qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
-    driver="$target/bin/c++"
-    if [[ $target == qt5 ]]; then driver=qt5/bin/kobo-c++; fi
-    case "$target" in kindle-softfp|pocketbook) abi=0x5000200 ;; *) abi=0x5000400 ;; esac
-    echo "Linking $target"
-    # The two Linux headers differ only in case and define different types.
-    echo '#include <vector>
-#include <linux/netfilter/xt_DSCP.h>
-#include <linux/netfilter/xt_dscp.h>
-static_assert(sizeof(xt_DSCP_info) > 0 && sizeof(xt_dscp_info) > 0);
-int main() { return std::vector<int>().size(); }' |
-        "$driver" -O2 -std=c++17 -x c++ - -o "$work/probe"
-    host/bin/llvm-readelf -h "$work/probe" | grep -E "Flags: +$abi$"
-done
+bash .github/scripts/native-probes.sh
 shasum -a 256 "$bundle"

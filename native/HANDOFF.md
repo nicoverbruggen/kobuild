@@ -29,18 +29,18 @@ Start with the corrected Darwin archive. Verify installation and relocation, bui
 
 Build the Mac host tools once per SDK revision. Reuse the verified `kobuild-Darwin-arm64.tar` across Macs and Kobalt builds. Linux AMD64 already builds the six reader targets and the reader image. Linux ARM64 executables cannot replace macOS tools. The Mac recipe signs the Qt tools and runs the installed programs.
 
-Confirm `uname -sm` reports `Darwin arm64`. Follow the workspace build limits. GitHub cancelled all three Mac attempts for run `51316007697` before assigning a runner. Build locally unless a matching [workflow](https://github.com/nicoverbruggen/kobuild/actions/workflows/native.yml) artifact passed all six link probes after the header fix. Skip the [older archive](PROGRESS.md#hosted-ci-and-release-checks) from `ec0a1b3`. It lost eight headers per target.
+Confirm `uname -sm` reports `Darwin arm64`. Follow the workspace build limits. GitHub cancelled all three Mac attempts for run `51316007697` before assigning a runner. Build locally unless a matching [workflow](https://github.com/nicoverbruggen/kobuild/actions/workflows/native.yml) artifact passed the checks for all 48 header pairs. Skip the [older archive](PROGRESS.md#hosted-ci-and-release-checks) from `ec0a1b3`. It lost eight headers per target.
 
 ### Build locally if no tested bundle is available
 
-Use the [host prerequisites](../README.md#experimental-standalone-qt-5-sdk), Python 3.9 or later with lzma support and a fresh `build/` directory. From Kobuild, set `eink` to the absolute path of the workspace launcher. The commands below match the Linux run at `c093e3f`. If the diff reports other changes, select a matching revision and inputs before proceeding.
+Use the [host prerequisites](../README.md#experimental-standalone-qt-5-sdk), Python 3.9 or later with lzma support and a fresh `build/` directory. From Kobuild, set `eink` to the absolute path of the workspace launcher. Select the Linux run for the current commit. If only Markdown has changed since that run, set `KOBUILD_REVISION` to the run’s commit SHA. If the diff reports other changes, select a matching revision and inputs before proceeding.
 
 Extract the run’s `reader-inputs` artifact into `build/native-inputs/` with `SHA256SUMS` at its root. The artifact expires after one day. If the directory is absent, the first step recreates it from the pinned images. Only that step needs Docker or Podman with AMD64 support. A cold build also downloads LLVM, Qt 5 and GNU tar.
 
 ```sh
 (
     set -eu
-    revision=$(git rev-parse c093e3f)
+    revision=$(git rev-parse "${KOBUILD_REVISION:-HEAD}")
     git diff --exit-code "$revision" -- . ':(exclude)native/*.md'
     if [ ! -e build/native-inputs ]; then
         "$eink" run --heavy -- bash -ec 'sha256sum() { shasum -a 256 "$@"; }; source .github/scripts/native-inputs.sh'
@@ -55,7 +55,7 @@ The archive job installs `build/kobuild-Darwin-arm64.tar`, checks all six target
 
 Record the source revision, input source and SHA-256. Follow [Install from a host tar](../README.md#install-from-a-host-tar). Install one family on the Mac’s normal filesystem, add the others and run `kobuild update`. Expect zero component bytes on repeat. Move the installation, update `KOBUILD_HOME` and use fresh output directories.
 
-Repeat the [generator and link probes](../.github/scripts/native-archives.sh) against the moved SDK. On a case-insensitive volume, check all eight [Netfilter header pairs](unpack.sh) per target against the pinned inputs. The link probe covers only `xt_DSCP.h` and `xt_dscp.h`. Linux tested all 48 pairs with the Mac layout. Repeat that check with the Darwin tools.
+From Kobuild, run `"$eink" run --heavy -- bash .github/scripts/native-probes.sh` with the moved `KOBUILD_HOME` exported. The [archive checks](../.github/scripts/native-probes.sh) verify checksums, run all nine Qt generators and compile both spellings of all eight [Netfilter header pairs](unpack.sh) for each of the six targets. Linux passed all 48 pairs with the Mac layout. Repeat on a case-insensitive Mac volume with the Darwin tools.
 
 ### Compare Kobalt packages
 
