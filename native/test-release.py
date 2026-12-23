@@ -3,9 +3,11 @@ import hashlib
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
+import assets
 import release
 
 
@@ -43,6 +45,39 @@ class ReleaseTest(unittest.TestCase):
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.assertEqual(result.returncode == 0, success, result.stdout)
         return result.stdout
+
+    def host_bundles(self, corrupt=False):
+        for host in ('Linux-x86_64', 'Darwin-arm64'):
+            (self.parts / 'host/platform').write_text(host)
+            folder = self.root / host
+            release.package(self.parts, folder, '2.0.0')
+            if corrupt and host == 'Darwin-arm64':
+                (folder / 'host.tar.xz').write_bytes(b'bad')
+            with tarfile.open(self.root / f'kobuild-{host}.tar', 'w') as bundle:
+                bundle.add(folder, arcname='.')
+
+    def test_release_assets(self):
+        self.host_bundles()
+        self.output = self.root / 'downloads'
+        assets.prepare(self.root, self.output, '2.0.0')
+        host = os.uname().sysname + '-' + os.uname().machine
+        for platform in ('Linux-x86_64', 'Darwin-arm64'):
+            self.assertTrue((self.output / f'{platform}-manifest.json').is_file())
+            self.assertTrue((self.output / f'kobuild-{platform}.tar').is_file())
+        if host in ('Linux-x86_64', 'Darwin-arm64'):
+            manifest = self.output / f'{host}-manifest.json'
+            pin = hashlib.sha256(manifest.read_bytes()).hexdigest()
+            self.run_cli('install', 'kindle', pin=pin)
+            self.assertEqual((self.current / 'host/platform').read_text(), host)
+            self.assertFalse((self.current / 'qt5').exists())
+            self.assertIn('fetched 0 component bytes', self.run_cli('update', pin=pin))
+
+    def test_release_rejects_mixed_versions_and_corruption(self):
+        self.host_bundles(corrupt=True)
+        with self.assertRaisesRegex(ValueError, 'identity'):
+            assets.prepare(self.root, self.root / 'wrong-version', '2.0.1')
+        with self.assertRaisesRegex(ValueError, 'Invalid archive'):
+            assets.prepare(self.root, self.root / 'corrupt', '2.0.0')
 
     def test_select_and_relocate(self):
         self.run_cli('install', 'kindle')

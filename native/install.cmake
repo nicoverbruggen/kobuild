@@ -49,7 +49,18 @@ endif()
 list(REMOVE_DUPLICATES families)
 list(SORT families)
 
+# GitHub Releases has a single directory for all hosts. A standalone
+# host tar still has the original unprefixed filenames.
+set(asset_prefix "")
+if(source MATCHES "^https://github[.]com/[^/]+/[^/]+/releases/download/[^/]+/?$")
+    string(REGEX REPLACE "/$" "" source "${source}")
+    set(asset_prefix "${platform}-")
+elseif(EXISTS "${source}/${platform}-manifest.json")
+    set(asset_prefix "${platform}-")
+endif()
+
 function(fetch name path expected)
+    set(name "${asset_prefix}${name}")
     if(source MATCHES "^https://")
         file(DOWNLOAD "${source}/${name}" "${path}" TLS_VERIFY ON STATUS status)
         list(GET status 0 code)

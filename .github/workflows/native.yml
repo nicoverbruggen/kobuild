@@ -3,9 +3,12 @@ name: Build native SDKs
 on:
   push:
     branches: [develop]
+    tags: ['v2.*']
     paths:
       - '.github/workflows/native.yml'
       - '.github/scripts/native-*.sh'
+      - '.github/scripts/test-native-release.sh'
+      - '.github/scripts/release-tags.sh'
       - 'native/**'
       - 'nickel-qt5/native/**'
       - 'tools/engine.sh'
@@ -19,7 +22,7 @@ permissions:
 
 concurrency:
   group: native-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   inputs:
@@ -27,6 +30,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
+      - run: bash .github/scripts/native-version.sh
+      - run: bash .github/scripts/test-native-release.sh
       - run: bash .github/scripts/native-inputs.sh
       - uses: actions/upload-artifact@v7
         with:
@@ -54,7 +59,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build zlib1g-dev libpcre2-dev
       - name: Build, install and test the native SDKs
-        run: bash .github/scripts/native-archives.sh "$NATIVE_PLATFORM" "2.0.0-ci.$GITHUB_SHA"
+        run: |
+          version=$(bash .github/scripts/native-version.sh)
+          bash .github/scripts/native-archives.sh "$NATIVE_PLATFORM" "$version"
       - uses: actions/upload-artifact@v7
         with:
           path: build/kobuild-${{ env.NATIVE_PLATFORM }}.tar
@@ -90,3 +97,39 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 7
+
+  publish:
+    needs: [macos-archives, readers]
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'v2.') && vars.KOBUILD_RELEASE_TAG == github.ref_name
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: kobuild-*
+          skip-decompress: true
+          merge-multiple: true
+          path: build
+      - name: Verify native archives, sources and reader image
+        env:
+          KOBUILD_SOURCE_BUNDLES: ${{ vars.KOBUILD_SOURCE_BUNDLES }}
+        run: bash .github/scripts/native-assets.sh
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the verified downloads and container packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KOBUILD_RELEASE_TAG: ${{ vars.KOBUILD_RELEASE_TAG }}
+        run: bash .github/scripts/native-publish.sh

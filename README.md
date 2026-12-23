@@ -2,7 +2,15 @@
 
 Kobalt build tooling. This repository builds SDK images for Kobo, Kindle, PocketBook, Android and the Linux desktop. The Qt5 and Qt6 SDKs target Kobo firmware 4.x and 5.x/6.x, respectively. The Android SDK builds standalone ARM64 APKs. The Linux SDK builds and tests desktop clients. Application dependencies and patches stay in the application repository.
 
-The [kobuild 2.0 plan](native/PLAN.md) covers downloadable SDKs and Docker images built from the same components. The [experimental native recipes](#experimental-standalone-qt-5-sdk) are available for testing.
+For production builds, keep using the pinned SDK images. Kobuild 2.0 is ready for local testing. There is no public 2.0 release yet.
+
+| Goal | What to use |
+| --- | --- |
+| Build locally without Docker or compiling LLVM | [Install a native SDK](#install-and-build) from a host tar or a published release |
+| Test a build from `develop` | [Download temporary Actions artifacts](#native-ci-artifacts) |
+| Build all six reader targets in CI | [Use the Linux AMD64 reader image](#build-the-reader-image) with Docker or Podman |
+| Build the tools from source | [Prepare a local release](#prepare-a-local-release) |
+| Maintain release downloads and container packages | [Version 2 releases](#version-2-releases) |
 
 ## Build locally
 
@@ -33,27 +41,49 @@ docker run --rm -v "$PWD:/work" -w /work localhost/kobuild:nickel-qt6 \
     sh -c 'cmake -S . -B build/nickel-qt6 -G Ninja && cmake --build build/nickel-qt6 --parallel 2'
 ```
 
-### Experimental 2.0 components
+## Experimental 2.0 components
 
-Use a private release directory for testing. There is no public 2.0 release. See [the comparison results](native/PROGRESS.md) for verified hosts and open checks. Keep the existing pinned images for production.
+Choose the archive for the machine that runs the build. Both Linux x86-64 and Apple Silicon archives target the same readers. Kobalt's existing build commands still use their pinned images. Use `kobuild` directly to try the native tools.
 
 One host kit supplies Clang 20.1.8, LLD and the LLVM binary tools for all six ARM32 readers. Each target has its own system headers, runtime libraries, GCC support objects and float ABI. Kindle and PocketBook share the Qt 6.8.3 generators. Kobo uses Qt 5.2.1 or 6.5.2. Android uses its own NDK compiler.
 
-#### Install and build
+### Install and build
 
-Use the matching host release. Copy `kobuild` and `install.cmake` together to a directory on your PATH. Verify both files against a trusted copy of `SHA256SUMS` before running them. The installer uses Bash and CMake 3.22 or later. Set `KOBUILD_HOME` to an absolute, dedicated directory without spaces on a filesystem that supports hard links. For HTTPS, set `KOBUILD_RELEASE` to the release asset base URL and `KOBUILD_MANIFEST_SHA256` to the trusted digest of its `manifest.json`. A local directory can use the same pin.
+The installer uses Bash and CMake 3.22 or later. Set `KOBUILD_HOME` to an absolute, dedicated directory without spaces on a filesystem that supports hard links. Keep it separate from the download directory.
+
+#### Install from a host tar
+
+Use this method for a [CI artifact](#native-ci-artifacts) or a complete release download. Verify the tar's SHA-256 against the job log or the release's `SHA256SUMS` before extracting it. Start in the directory that contains the tar. The example uses `shasum`, creates a new directory and installs only Kindle. You can disconnect from the network after downloading the tar.
+
+```sh
+export KOBUILD_RELEASE="$PWD/build/reader-release"
+export KOBUILD_HOME="$PWD/build/reader-sdk"
+mkdir -p build
+mkdir "$KOBUILD_RELEASE" &&
+    tar -xf "kobuild-$(uname -s)-$(uname -m).tar" -C "$KOBUILD_RELEASE" &&
+    (cd "$KOBUILD_RELEASE" && shasum -a 256 -c SHA256SUMS) &&
+    export PATH="$KOBUILD_RELEASE:$PATH" &&
+    kobuild install kindle
+```
+
+#### Download only selected families
+
+Once a [GitHub Release](https://github.com/nicoverbruggen/kobuild/releases) is available, download `kobuild` and `install.cmake` from the same tag. Verify both files against that release's `SHA256SUMS`. Put them together in a directory on your PATH and make `kobuild` executable. Copy the download URL and the SHA-256 for your host from the release notes. Replace both placeholders below.
 
 ```sh
 export KOBUILD_HOME="$PWD/build/reader-sdk"
-export KOBUILD_RELEASE=/absolute/path/to/release
-kobuild install kindle
-kobuild install pocketbook
-kobuild update
+export KOBUILD_RELEASE="https://github.com/nicoverbruggen/kobuild/releases/download/<tag>"
+export KOBUILD_MANIFEST_SHA256="<manifest digest for this host>"
+kobuild install kindle pocketbook
 ```
+
+The installer selects files prefixed with `Linux-x86_64-` or `Darwin-arm64-` on GitHub. HTTPS requires a trusted manifest digest. The extracted tar uses unprefixed files. Unset `KOBUILD_MANIFEST_SHA256` when switching to a verified local tar with a different manifest.
+
+#### Update and build
 
 Install one or more of `kobo`, `kindle`, `pocketbook` and `android`, or use `kobuild install --all`. To update, select the new release and its digest, then run `kobuild update`. Each install retains the selected families. The installer checks cached downloads, fetches changed archives and switches `current` only after extraction and link checks succeed. The archive cache and older installations remain under `KOBUILD_HOME`. Use a fresh build directory after moving or changing the SDK.
 
-E-reader builds need Ninja, Git, Make, pkg-config, patch, host binutils for Autotools, GNU tar and standard shell tools. Linux needs a compatible glibc, libstdc++, zlib and PCRE2-16. The Mac host archive includes GNU tar. Use a configured Kobalt OSS checkout with a matching font table. To prepare the table and dependency downloads before going offline, install Kobalt's desktop Qt build prerequisites and run `kobuild prepare` from that checkout. Alternatively, supply the matching table through `KOBALT_FONT_TABLE` and run `cmake -P dependencies/prepare-archives.cmake`.
+E-reader builds need Ninja, Git, Make, pkg-config, patch, host binutils for Autotools, GNU tar and standard shell tools. The tested Linux kit requires glibc 2.38 or newer, libstdc++, zlib and PCRE2-16. The Mac host archive includes GNU tar. Use a configured Kobalt OSS checkout with a matching font table. To prepare the table and dependency downloads before going offline, install Kobalt's desktop Qt build prerequisites and run `kobuild prepare` from that checkout. Alternatively, supply the matching table through `KOBALT_FONT_TABLE` and run `cmake -P dependencies/prepare-archives.cmake`.
 
 ```sh
 kobuild build kindle
@@ -66,9 +96,9 @@ kobuild archive pocketbook
 
 For Kobo use `kobuild build qt5` or `kobuild build qt6`. For Android use `kobuild build android` with the [local Android prerequisites](#native-android-debug-apk). The Android component installs the build scripts only. Set `KOBUILD_BUILD_ROOT` to an absolute output directory under the checkout's `build/` to override the default `build/kobuild`. Keep both runtimes of each universal ZIP at the same source revision and build number.
 
-#### Native CI artifacts
+### Native CI artifacts
 
-[Build native SDKs](.github/workflows/native.yml) runs on pushes to `develop` that change the native recipes, workflow or notices. Manual runs become available when the workflow is on the default branch. The workflow has read-only repository permissions. It creates temporary Actions artifacts and leaves the tagged container releases unchanged.
+[Build native SDKs](.github/workflows/native.yml) runs on pushes to `develop` that change the native recipes, workflow or notices. Manual runs become available when the workflow is on the default branch. Branch and manual builds have read-only repository permissions and create temporary Actions artifacts. See [Version 2 releases](#version-2-releases) for tag builds.
 
 Linux reads the six pinned images in [input.sh](native/input.sh) and saves the target files and Qt 6 sources in `reader-inputs` for one day. Both host jobs check those files and build LLVM and the Qt generators natively. Neither host job needs a container engine. Each job tests a fresh installation from its tar file. The image job downloads the tested Linux tar, builds the consolidated image and verifies the installed manifest and component checksums offline.
 
@@ -78,9 +108,9 @@ Linux reads the six pinned images in [input.sh](native/input.sh) and saves the t
 | `kobuild-Darwin-arm64.tar` | Native Apple Silicon SDKs |
 | `kobuild-readers.tar.gz` | Load with `docker load -i kobuild-readers.tar.gz` or `podman load -i kobuild-readers.tar.gz` |
 
-These three artifacts expire after seven days. Anyone with access to the run's artifacts can download them. For a trusted run, compare the file's SHA-256 with the job log. Extract the host tar into an empty directory and use that directory as `KOBUILD_RELEASE` in [Install and build](#install-and-build). The tar preserves the executable bit on `kobuild`. The image tag is `localhost/kobuild:readers-<commit SHA>`. These builds do not create a GitHub Release or push to GHCR.
+These three artifacts expire after seven days. Anyone with access to the run's artifacts can download them. For a trusted run, compare the file's SHA-256 with the job log. Extract the host tar into an empty directory and use that directory as `KOBUILD_RELEASE` in [Install and build](#install-and-build). The tar preserves the executable bit on `kobuild`. The image tag is `localhost/kobuild:readers-<commit SHA>`. A failed Mac build leaves the Linux tar and image available for testing.
 
-#### Prepare a local release
+### Prepare a local release
 
 First prepare the standalone Qt 5 kit below. Use Python 3.9 or later with lzma support on the producer. Keep a separate components directory for each host. Run these commands from kobuild with a new output directory.
 
@@ -95,9 +125,9 @@ python3 -B native/test-release.py
 python3 -B tools/test-compare-packages.py
 ```
 
-The manifest lists the host, families, revisions, sizes and checksums. The producer groups identical target files by the families that need them. The installer restores them as hard links. The archives include notices. The source and redistribution checks in [NOTICE](NOTICE) and [the plan](native/PLAN.md) remain necessary before distribution.
+The manifest lists the host, families, revisions, sizes and checksums. The producer groups identical target files by the families that need them. The installer restores them as hard links. The archives include notices. Complete the [source and redistribution checks](NOTICE) before distribution.
 
-#### Build the reader image
+### Build the reader image
 
 On native Linux, use the release for that host. The `readers` image installs Kobo, Kindle and PocketBook together. The image build runs all three sets of Qt generators and checks the float ABI of a linked C++ program for each target.
 
@@ -105,7 +135,7 @@ On native Linux, use the release for that host. The `readers` image installs Kob
 CONTAINER_ENGINE=podman bash native/image.sh build/release readers
 ```
 
-The default tag is `localhost/kobuild:dev-readers`. Pass a third argument to override it. The separate `android` image reuses the full pinned Android toolset. Native installs can still select individual families.
+The default tag is `localhost/kobuild:dev-readers`. Pass a third argument to override it. To skip the build, load the [Actions export](#native-ci-artifacts) and use `localhost/kobuild:readers-<commit SHA>` below. For a published release, use `ghcr.io/nicoverbruggen/kobuild:readers-<tag>`. Pin the image digest in CI. Android and Linux desktop builds use separate images.
 
 Run the following from a configured Kobalt OSS checkout with the font table and dependency downloads prepared above. Use separate build directories for native and container builds. This rootless Podman example uses shared SELinux labels. The `:z` label persists on mounted files.
 
@@ -122,6 +152,10 @@ podman run --rm --network=none --userns=keep-id \
         kobuild archive pocketbook
     '
 ```
+
+## Build native tools from source
+
+These recipes are for SDK maintainers. If you have a host tar, start with [Install and build](#install-and-build).
 
 ### Experimental standalone Qt 5 SDK
 
@@ -175,7 +209,44 @@ Run `bash /path/to/kobuild/native/android.sh` from Kobalt OSS with the same font
 
 ## Releases
 
-GitHub Actions builds SDKs whose recipe folders changed. Tagged releases compare against the last successful release. Each SDK publishes after its own checks pass. A release such as `v1.0.0` names every SDK, for example `ghcr.io/nicoverbruggen/kobuild:nickel-qt6-v1.0.0`. Unchanged SDKs keep their previous image digest. Stable releases also update aliases such as `nickel-qt6`. Prereleases publish versioned tags only.
+### Version 2 releases
+
+The [native workflow](.github/workflows/native.yml) builds both host archives and the reader image for a version tag such as `v2.0.0-rc.1` or `v2.0.0`. The tag supplies the SDK version. These builds do not publish by default. Keep `KOBUILD_RELEASE_TAG` unset for test builds.
+
+Before approving a release, compare native and container packages against the pinned SDKs at the same application revision. Check the target ABI, runtime dependencies, file permissions and package contents. Resolve unexplained differences. Review [NOTICE](NOTICE) and verify redistribution rights and corresponding sources for every component. The checksums only verify the files supplied.
+
+1. Set the repository variable `KOBUILD_SOURCE_BUNDLES` to the reviewed sources. Use one line per file with a lowercase SHA-256, a space and a public HTTPS archive URL. Use distinct filenames ending in `.tar.gz`, `.tar.xz`, `.tar.bz2`, `.tar.zst` or `.zip`. Keep each archive under 2 GiB.
+2. Set the repository variable `KOBUILD_RELEASE_TAG` to the exact approved tag before pushing that tag. Only a matching tag push can run the publication job. Clear the variable after the run. A manual dispatch does not publish.
+3. Check both the GitHub Release and the GHCR tags. If publication fails after draft creation, check the draft and any tags already pushed before retrying. GitHub Releases and GHCR do not share a transaction.
+
+Publication requires both verified host archives and the reader image from the same run. The job checks the image against the Linux manifest and creates a draft with both host tars, individual components, manifests, the launcher, installer, notices, reviewed sources and `SHA256SUMS`. It publishes the draft after all package pushes succeed. The release assets remain available independently of Actions artifact retention.
+
+| GHCR tag for a stable release | Contents |
+| --- | --- |
+| `readers-v2.0.0` | Tested Linux AMD64 image with all six reader SDKs |
+| `android-v2.0.0` | Pinned AMD64 and ARM64 Android image index from v0.8.0 |
+| `linux-v2.0.0` | Pinned AMD64 and ARM64 desktop image index from v0.8.0 |
+
+Stable tags also update `readers`, `android` and `linux`. Prereleases use versioned tags only. Update the [pinned indexes](.github/scripts/native-publish.sh) when adopting a new Android or desktop SDK. The versioned Android tag points to the existing SDK image. Only the local [Android image recipe](native/android.Dockerfile) adds the native launcher.
+
+#### Test without publishing
+
+Run the following checks on Linux. They use small fixture archives and local substitutes for GitHub CLI, Docker and curl. They need no credentials.
+
+```sh
+python3 -B native/test-release.py
+bash .github/scripts/test-native-release.sh
+```
+
+A `develop` build tests the real host kits and the reader image. The `publish` job stays skipped. If macOS cannot acquire a runner, retry just `macos-archives` while the one-day `reader-inputs` artifact is available. If it has expired, run the full workflow again.
+
+#### Check a partial release
+
+If the job stops after creating a draft, leave it unpublished. Check the draft assets against `SHA256SUMS`, then compare the versioned tags and any stable aliases with the workflow log. A package push may already have succeeded. Resolve any existing draft or conflicting tags before retrying. The workflow does not delete assets or roll back package tags.
+
+### Legacy container releases
+
+For other `v*` tags, GitHub Actions builds SDKs whose recipe folders changed. Tagged releases compare against the last successful release. Each SDK publishes after its own checks pass. A release such as `v1.0.0` names every SDK, for example `ghcr.io/nicoverbruggen/kobuild:nickel-qt6-v1.0.0`. Unchanged SDKs keep their previous image digest. Stable releases also update aliases such as `nickel-qt6`. Prereleases publish versioned tags only.
 
 Use the manual target selector to rebuild an SDK, including after changes to shared files outside the recipe folders. Select a release tag to publish that rebuild. Publishing uses `GITHUB_TOKEN` with package write access.
 

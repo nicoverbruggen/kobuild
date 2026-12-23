@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# No network, credentials, Docker daemon or actual releases.
+set -euo pipefail
+mkdir -p build
+work=$(mktemp -d "$PWD/build/native-release-test.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+ln -s "$PWD/.github" "$work/.github"
+ln -s "$PWD/native" "$work/native"
+cd "$work"
+mkdir build
+export PATH="$work:$PATH" GITHUB_REPOSITORY=example/kobuild GITHUB_SHA=abc123
+export GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/develop KOBUILD_RELEASE_TAG=v2.0.0
+cat > gh <<'SH'
+#!/bin/bash
+echo "gh $*" >> calls
+if [[ $1 == api ]]; then echo "${REMOTE_SHA:-$GITHUB_SHA}"; fi
+SH
+cat > docker <<'SH'
+#!/bin/bash
+echo "docker $*" >> calls
+if [[ ${FAIL_UPLOAD:-} == yes && $1 == push ]]; then exit 1; fi
+SH
+cat > curl <<'SH'
+#!/bin/bash
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == --output ]]; then echo test > "$2"; exit; fi
+    shift
+done
+exit 1
+SH
+chmod +x gh docker curl
+publish=.github/scripts/native-publish.sh
+version=.github/scripts/native-version.sh
+[[ $(bash "$version") == 2.0.0-ci.abc123 ]]
+if bash "$publish"; then exit 1; fi
+for tag in v0.8.0 v2.bad v2.1.0- v2.1.0/foo; do
+    if GITHUB_REF=refs/tags/$tag bash "$version"; then exit 1; fi
+done
+export GITHUB_REF=refs/tags/v2.0.0
+if KOBUILD_RELEASE_TAG= bash "$publish"; then exit 1; fi
+if KOBUILD_RELEASE_TAG=v2.0.1 bash "$publish"; then exit 1; fi
+if GITHUB_EVENT_NAME=workflow_dispatch bash "$publish"; then exit 1; fi
+test ! -e calls
+# Use real release.py archives with tiny test components for both hosts.
+PYTHONPATH=native python3 -B - <<'PY'
+from pathlib import Path
+import runpy
+import shutil
+fixture = runpy.run_path('native/test-release.py')['ReleaseTest']()
+fixture.setUp()
+try:
+    fixture.host_bundles()
+    for bundle in fixture.root.glob('kobuild-*.tar'):
+        shutil.copyfile(bundle, Path('build') / bundle.name)
+finally:
+    fixture.doCleanups()
+PY
+url=https://example.invalid/sources.tar.xz
+digest=$(echo test | sha256sum | cut -d' ' -f1)
+if KOBUILD_SOURCE_BUNDLES="$(printf '%064d' 0) $url" bash .github/scripts/native-assets.sh; then exit 1; fi
+test ! -e calls
+mv build/release-assets build/rejected
+KOBUILD_SOURCE_BUNDLES="$digest $url" bash .github/scripts/native-assets.sh
+test -s build/release-assets/source-sources.tar.xz
+test -s build/release-assets/Linux-x86_64-host.tar.xz
+test -s build/release-assets/Darwin-arm64-host.tar.xz
+grep -q 'readers-v2.0.0' build/release-notes.md
+if REMOTE_SHA=other bash "$publish"; then exit 1; fi
+if grep -q 'gh release' calls; then exit 1; fi
+: > calls
+if FAIL_UPLOAD=yes bash "$publish"; then exit 1; fi
+grep -Fq 'gh release create v2.0.0 --verify-tag --draft' calls
+if grep -q 'gh release edit' calls; then exit 1; fi
+: > calls
+bash "$publish"
+grep -Fx 'docker push ghcr.io/example/kobuild:readers-v2.0.0' calls
+grep -Fx 'docker push ghcr.io/example/kobuild:readers' calls
+for target in android linux; do
+    grep -F -- "--tag ghcr.io/example/kobuild:$target-v2.0.0 --tag ghcr.io/example/kobuild:$target " calls
+done
+tail -1 calls | grep -Fx 'gh release edit v2.0.0 --draft=false'
+: > calls
+export KOBUILD_RELEASE_TAG=v2.1.0-rc.1 GITHUB_REF=refs/tags/v2.1.0-rc.1
+bash "$publish"
+grep -Fx 'docker push ghcr.io/example/kobuild:readers-v2.1.0-rc.1' calls
+if grep -Eq 'kobuild:(android|linux|readers)( |$)' calls; then exit 1; fi
+tail -1 calls | grep -F 'gh release edit v2.1.0-rc.1 --draft=false --prerelease --latest=false'
+echo 'PASS: native release gates, draft handling and package tags'
