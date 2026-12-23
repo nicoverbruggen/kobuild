@@ -2,13 +2,13 @@
 
 Build each SDK once per supported platform. Offer it as a download for local builds and as part of a Docker image. Both paths use the same pinned target files, compiler settings and package checks. Keep the existing images and CI working throughout the transition.
 
-The [Mac prototype](PROGRESS.md) builds all seven device targets. It still extracts target files from Docker during preparation. The first step towards 2.0 is [native Linux AMD64 validation on the SER5](HANDOFF.md). The commands and artifacts below are proposals.
+The [Linux comparison](PROGRESS.md#linux-amd64-validation) covers all six reader targets and Android on a Ryzen 7 5800X3D. The [Mac prototype](PROGRESS.md#apple-silicon-prototype) predates the component archives. See the [installation instructions](../README.md#install-and-build) for working commands and [hosted checks](PROGRESS.md#hosted-ci-and-release-checks) for the current CI results.
 
-## How developers would use it
+## How developers use it
 
 Install one device family with `kobuild install kobo`, `kobuild install kindle` or `kobuild install pocketbook`. Offer Android separately with `kobuild install android`. Use `kobuild install --all` for every family, including Android. Reuse verified components across installations and download only changed components on update.
 
-Keep the existing Kobalt build commands. In a separate Kobalt change, let the launcher select a compatible local SDK when installed and use the pinned Docker image otherwise. Print the selected version and build mode. Support explicit choices such as `./build.sh kobo --native` and `./build.sh kobo --docker`. An explicit choice must succeed in that mode or explain what is missing. Never retry a failed compilation in a different mode.
+Kobalt integration remains separate. Keep the existing Kobalt build commands. In a future Kobalt change, let the launcher select a compatible local SDK when installed and use the pinned Docker image otherwise. Print the selected version and build mode. Support explicit choices such as `./build.sh kobo --native` and `./build.sh kobo --docker`. An explicit choice must succeed in that mode or explain what is missing. Never retry a failed compilation in a different mode.
 
 ## What goes into a release
 
@@ -24,7 +24,7 @@ Use GitHub Releases for versioned native archives, checksums, notices and matchi
 
 Use a versioned manifest to map each host and target to its required components, revisions, sizes and SHA-256 digests. Share identical files across targets. Include the host, ABI and component identities in compiled dependency cache keys. Verify downloads before installation and preserve the last working version if an update fails.
 
-Build slim Linux AMD64 and ARM64 images for GitHub Container Registry from the same target archives and matching Linux host tools. Keep platform coverage explicit. Verify each supported combination on its own architecture before advertising it. Preserve the existing Docker entry points, pinned 0.x images and Linux desktop workflow.
+The [version 2 workflow](../README.md#version-2-releases) builds one Linux AMD64 reader image from the tested Linux tar. Linux ARM64 remains a separate goal. Build that image from the same target archives and matching Linux ARM64 host tools. Keep platform coverage explicit. Verify each supported combination on its own architecture before advertising it. Preserve the existing Docker entry points, pinned 0.x images and Linux desktop workflow.
 
 ## Size targets
 
@@ -51,7 +51,7 @@ Require identical or demonstrably compatible results for every supported combina
 
 ## Implementation order
 
-1. Validate the existing recipes on the SER5. Compare native and Docker builds at the same Kobalt revision. Record clean, edited and unchanged timings, memory, sizes and package differences.
+1. Validate the existing recipes on native Linux AMD64. Compare native and Docker builds at the same Kobalt revision. Record clean, edited and unchanged timings, memory, sizes and package differences.
 2. Move the shared compiler out of the Kobo Qt 5 installation. Install Kindle or PocketBook alone and verify that neither pulls in the Kobo SDK. Share the Qt 6.8.3 generators.
 3. Generate reproducible archives and the manifest. Compare independent builds, relocate the installation, check links and digests, then build each package with the preparation trees and Docker unavailable.
 4. Assemble and test the slim Docker images. Apply the [acceptance criteria](#acceptance-criteria) to every native and Docker build.

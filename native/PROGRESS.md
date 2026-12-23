@@ -103,17 +103,43 @@ The local run extracted eight inputs from the pinned reader images with Podman. 
 
 The image job used that Linux tar as its only SDK input. The gzip-compressed image export measured 299,591,700 bytes (285.71 MiB). This measures the complete `save` stream with `gzip -1`. The earlier 271.78 MiB figure counts the compressed layers in a local Docker directory export. After a reload, the image ID matched and the manifest and installed files passed the offline checksum checks. The CI rehearsal did not repeat the Kobalt application builds.
 
-The workflow passed actionlint. GitHub-hosted Docker, artifact transfer and a clean Apple Silicon build still need a hosted run.
+### Hosted CI and release checks
+
+[GitHub Actions run 51193317892](https://github.com/nicoverbruggen/kobuild/actions/runs/51193317892) tested `ec0a1b3` on `develop`. Linux prepared the inputs in 3 minutes 2 seconds. The Linux x86-64 job built, installed and checked the archive in 49 minutes 27 seconds. The Docker job downloaded that archive and built, verified and exported the reader image in 1 minute 2 seconds.
+
+The first macOS job timed out in the queue. A retry of just that job picked up a `macos-26` runner after about 10 minutes and reused the original inputs. The [Apple Silicon job](https://github.com/nicoverbruggen/kobuild/actions/runs/51193317892/job/158150979054) took 1 hour 5 minutes 28 seconds on the runner. It built the host tools, installed the SDKs from the tar and passed the checksum, Qt generator and ARM compiler checks. All four jobs passed.
+
+| Artifact | Bytes | MiB |
+| --- | ---: | ---: |
+| `kobuild-Linux-x86_64.tar` | 125,347,840 | 119.54 |
+| `kobuild-Darwin-arm64.tar` | 118,963,712 | 113.45 |
+| `kobuild-readers.tar.gz` | 304,366,333 | 290.27 |
+
+These figures measure downloads from Actions. The Docker export includes the base system and build tools. All three downloads fit the [size targets](PLAN.md#size-targets).
+
+All three downloads matched the SHA-256 digests from Actions. The release checks used the installer from `ec0a1b3` to validate the original tars and a sample source archive to test the source check. Podman loaded the downloaded image and verified its version and Linux manifest offline. Both manifest digests matched the generated release notes.
+
+On Linux, the updated installer read both sets of components from the flat release directory. Each installation added Kindle and PocketBook after Kobo, verified all component checksums and fetched zero component bytes on update. The installed trees used 489.94 MiB for Linux and 469.06 MiB for macOS, excluding the archive cache and counting hard links once. Only the Linux host binaries ran locally. All nine Qt generators and six ARM link probes passed.
+
+Comparing the installed reader directories found eight missing Linux Netfilter headers per Mac target. Each had a second header with the same spelling in a different case. The remaining differences were the Mac GNU tar link and 18 generated indexes. The Mac extraction now gives the uppercase headers separate filenames and maps their original names through a relative Clang overlay.
+
+The Linux rehearsal verified all 48 header pairs against the pinned input streams. With the Mac header layout and Linux host tools, the SDK passed repackaging, installation, relocation and checksum checks. All six ARM link probes passed. Preprocessing each of the 96 headers produced the same output as the Linux original. Repeat the checks on Apple Silicon with an archive built after the fix.
+
+The [release workflow](../README.md#version-2-releases) was tested locally after that commit. Actionlint passed. The installer tests used small archives for both host layouts. A separate test with the real Linux components installed Kobo, added Kindle and PocketBook, verified all component checksums and fetched zero component bytes on update. The documented tar installation also ran separately. Podman built the reader image with a simulated `v2.0.0-rc.1` tag and checked its version, manifest and six ARM targets.
+
+A second Podman run exercised the release checks with a simulated `v2.0.0` tag, real Linux components, a small Mac fixture and a sample source archive. The test removed the original image, loaded the exported copy, checked its manifest against the Linux download, verified `SHA256SUMS` and compared the manifest digest with the generated release notes.
+
+The offline publication tests used substitute commands for GitHub CLI, Docker and curl. They checked the tag and source requirements, a moved tag, stable and prerelease package names and a failed package upload. The failure left the simulated release in draft. These tests did not create a release or publish packages.
 
 ### Remaining checks
 
-The comparison covers native Linux AMD64. Build and verify on Linux ARM64 and repeat the component tests on macOS ARM64 before advertising those hosts. The Linux host tools require glibc 2.38 or newer. The old Qt 5 firmware loader limitation below and the missing indirect PocketBook soft-float runtime dependencies remain open. No physical devices were used.
+The full Kobalt package comparison covers native Linux AMD64. The hosted macOS job tested the SDKs. Repeat the Kobalt package comparison with the new Apple Silicon archive. Linux ARM64 still needs a native build and validation. The Linux host tools require glibc 2.38 or newer. The old Qt 5 firmware loader limitation below and the missing indirect PocketBook soft-float runtime dependencies remain open. No physical devices were used.
 
-Only local distribution was tested. Verify HTTPS delivery separately. Keep the existing images and CI until a separate Kobalt launcher change is approved. Before publication, verify the corresponding sources and notices described in [NOTICE](../NOTICE). This includes NickelTC provenance, the PocketBook InkView inputs and the Rockchip vendor SDK. The local archives are not a complete source distribution. Nothing was published.
+Actions transferred the Linux tar between jobs. Verify selective HTTPS downloads from GitHub Releases and package pulls separately after an approved publication. Keep the existing images and CI until a separate Kobalt launcher change is approved. Before publication, verify the corresponding sources and notices described in [NOTICE](../NOTICE). This includes NickelTC provenance, the PocketBook InkView inputs and the Rockchip vendor SDK. The local archives are not a complete source distribution. Nothing was published.
 
 ## Apple Silicon prototype
 
-Kobalt OSS `21de2d26`, build 2211, version `v1.0-nightly.2211`. The host was an Apple M4 Pro with 24 GB of memory. See the [build commands](../README.md#experimental-standalone-qt-5-sdk) and [SER5 handoff](HANDOFF.md).
+Kobalt OSS `21de2d26`, build 2211, version `v1.0-nightly.2211`. The host was an Apple M4 Pro with 24 GB of memory. See the [build commands](../README.md#experimental-standalone-qt-5-sdk) and [Apple Silicon handoff](HANDOFF.md).
 
 The Qt 5 run used `RelWithDebInfo`, verbose diagnostics and disabled application tests. The SDK and Kobalt's `cmake/sdk-image.sh` used the same target image, `ghcr.io/nicoverbruggen/kobuild@sha256:27861f48f6fb92e106f2cd0d5b99a1a9d893b9bb95f391fc8940bbb7f6b55317`.
 

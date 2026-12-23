@@ -1,55 +1,29 @@
-# SER5 handoff
+# Apple Silicon handoff
 
-## Goal for the SER5
-
-Copy this block into a new session in the Project E-Ink workspace on the SER5.
+Start a session in the Project E-Ink workspace on an Apple Silicon Mac with this goal.
 
 ```text
-/goal Implement kobuild 2.0 on the SER5. Deliver downloadable native SDKs and slim Docker images built from the same pinned components. Work in repos/tools/kobuild on rework/native-sdks. Read the applicable workspace and repository instructions, then native/PLAN.md, native/HANDOFF.md and native/PROGRESS.md. Follow the 2.0 plan if the original Qt 5 plan differs.
-
-Start on native Linux AMD64. Follow the workspace build limits and keep heavy jobs sequential. Prove the existing Kobo Qt 5 compiler, linker and Qt generators work after relocation. Build and package Kobalt with Docker unavailable. Repeat for Kobo Qt 6, Kindle armhf and softfp, PocketBook softfp and armhf, and Android ARM64. Keep Android optional. Record this baseline before changing the SDK layout.
-
-Continue through the plan. Separate host tools from target files, share the compiler and Qt generators, and generate reproducible archives with a versioned checksum manifest. Implement selective installs and updates. Test fresh, relocated and offline builds, corrupt downloads and interrupted updates. Prepare slim Linux AMD64 and ARM64 images from the same components. Test distribution locally without publishing. Preserve macOS ARM64 support, the existing Docker workflows, pinned images and CI. Keep Kobalt launcher integration separate and obtain approval before changing Kobalt.
-
-For each target, compare both new build modes directly with the pinned pre-2.0 image using identical application inputs. Compare extracted payloads by SHA-256. Where bytes differ, apply every relevant compatibility check in native/PLAN.md. Explain differences and resolve any that may affect loading, linking or behavior. Test both universal ZIPs and the Android debug APK. Physical device testing is unnecessary. Never count emulation as native host verification.
-
-Measure clean, edited and unchanged build times, peak memory, download sizes and installed sizes. Aim for 125 MiB compressed and 500 MiB installed for all six e-reader SDKs with one host toolset, and 300 MiB compressed per complete e-reader Docker image. Report extra prerequisites and caches separately. Prioritize correctness and reproducibility. Reuse valid caches and avoid diminishing returns.
-
-Work autonomously through all attainable checks. There is no time limit or fixed token limit. Track the original allowance of 30 percentage points of weekly quota across sessions. Do not restart the allowance. If usage or the original baseline is unavailable, tell me before expensive investigation. Finish independent work before reporting blockers. Update native/PROGRESS.md with evidence for each target, remaining host checks and redistribution issues. Leave changes unstaged and uncommitted. Do not push, publish or install on devices. Finish with a concise report of verified results and outstanding work.
+/goal Validate Kobuild develop on Apple Silicon using the latest tested Darwin-arm64 archive. Read the workspace and repository instructions, native/HANDOFF.md, native/PLAN.md and native/PROGRESS.md. Compare Kobalt OSS develop packages from the native tools and pinned Docker SDKs. Keep application sources unchanged. Record the evidence and remaining differences in native/PROGRESS.md. Do not publish, install on devices, change Git history or integrate into main.
 ```
 
-## Handoff transcript
+## Start with the archive
 
-**Where should I resume?**
+Confirm `uname -sm` reports `Darwin arm64`. Follow the workspace build limits. Read the [hosted results](PROGRESS.md#hosted-ci-and-release-checks) first. The earlier Mac prototype used different tools and a different Kobalt revision.
 
-Use the `rework/native-sdks` branch of kobuild on the SER5. Read the local workspace instructions, the [kobuild 2.0 plan](PLAN.md) and the [Mac results](PROGRESS.md). The first milestone is native Linux AMD64 validation. The workspace plan `plans/kobuild-nickel-qt5-macos.md` contains the original Qt 5 checks. Its implementation hold was lifted.
+1. Find the [native workflow](https://github.com/nicoverbruggen/kobuild/actions/workflows/native.yml) on `develop`. Use a successful run that includes the header fix (`48f308d`) and release automation (`fc21f3e`). Its `macos-archives` job must pass the link probe for all six targets. The old `ec0a1b3` archive lost eight headers per target. If the Mac job never gets a runner, retry that job while its inputs are available. The first retry worked on `macos-26`.
+2. Download `kobuild-Darwin-arm64.tar`. Record the run, commit and SHA-256. Follow [Install from a host tar](../README.md#install-from-a-host-tar). If the artifact has expired, use a newer matching run or [prepare a local release](../README.md#prepare-a-local-release) with a fresh Qt 5 input directory. Avoid rebuilding LLVM when a tested archive is available.
+3. On the Mac's normal filesystem, install one family, add the others and run `kobuild update`. Expect zero component bytes on repeat. Move the installation, update `KOBUILD_HOME` and use fresh output directories. Repeat the [archive probes](../.github/scripts/native-archives.sh) against the moved SDK. Check that both `xt_DSCP.h` and `xt_dscp.h` resolve correctly with the installed compiler drivers.
 
-Cover both Kobo versions, both Kindle ABIs, both PocketBook ABIs and Android ARM64. Keep application sources, CI and existing SDK images unchanged during validation. Record the Linux results alongside the Mac measurements before separating the shared compiler from Kobo Qt 5. No release or device installation is authorized by this handoff.
+## Compare Kobalt packages
 
-**What is the first test?**
+Use the same Kobalt OSS `develop` revision, build number, font table, dependency inputs and flags on both sides. The [Linux baseline](PROGRESS.md#linux-amd64-validation) used `76f63e8b`, build 2217. If the checkout has advanced, rebuild both sides at the same current revision. Record the image digests.
 
-Confirm `uname -sm` reports `Linux x86_64` on the physical machine. Follow the local build limits and keep heavy jobs sequential. Start with [standalone Qt 5](../README.md#experimental-standalone-qt-5-sdk) and the same Kobalt revision as the Mac run if available. Use a fresh Linux work directory. Check each preparation log and avoid copying Mac tools or compiled dependencies.
+From Kobalt OSS, [prepare the dependencies](../README.md#update-and-build) and build offline with `kobuild build` for `qt5`, `qt6`, `kindle`, `kindle-softfp`, `pocketbook` and `pocketbook-armhf`. Run `kobuild archive kindle` and `kobuild archive pocketbook`. Compare all four ZIPs with Kobalt's pinned Docker builds. Label any AMD64 emulation. Check the [Android debug APK](../README.md#native-android-debug-apk) separately if the prerequisites are available.
 
-Prepare the matching Kobalt font table and dependency downloads before testing offline. Move the SDK to a second path. With Docker unavailable, run these commands from the indicated directories. Use your workspace build launcher for each build or check.
+Use [compare-packages.py](../tools/compare-packages.py) with the reference first, `--readelf "$KOBUILD_HOME/current/host/bin/llvm-readelf"` and `--report` under the build directory. A nonzero exit can mean differences to review. Apply the [acceptance criteria](PLAN.md#acceptance-criteria). Check actual application builds, package contents, ABI and runtime behavior. Record timings and explain every material difference. Keep unresolved issues open.
 
-```sh
-# In kobuild, set SDK to the moved directory.
-(cd "$SDK" && sha256sum -c SHA256SUMS)
-bash nickel-qt5/native/check.sh "$SDK" build/relocated-qt5-check
+## Keep development history off main
 
-# In Kobalt OSS, with SDK still exported.
-bash "$SDK/bin/kobalt.sh" "$SDK" build/kobo-qt5-native
-bash "$SDK/bin/kobalt.sh" "$SDK" build/kobo-qt5-native
-```
+Wait until the native and Docker builds produce usable, equivalent packages. Obtain explicit approval before any Git integration or history rewrite. Start from current `main` and selectively cherry-pick the production changes. Keep the tests, build and release workflows, user instructions and required notices. Leave this handoff, `native/PROGRESS.md`, `native/PLAN.md` and investigation history on `develop`.
 
-**Which pitfalls should I avoid?**
-
-Kobalt's Qt 5 preset loses the override in nested compiler checks. The launcher passes the toolchain directly. Keep each target's private headers, compiler support libraries and float ABI together. Match the Qt generators to the target release. The old glibc loader crashed under QEMU even on the container baseline. Keep the existing Linux adapter tests separate from firmware validation.
-
-**What comes after Qt 5?**
-
-Follow the [other device recipes](../README.md#native-kobo-qt-6-kindle-and-pocketbook-builds). Check the Linux QtCore SONAME, generator dependencies, relocation and both universal archives. Android needs Linux paths for the Qt host and JDK. Verify the debug APK, ARM64 contents and Gradle tests. Compare clean, edited and unchanged builds with the pinned containers on the same machine. Record job counts, peak memory, compressed and installed sizes, tool versions, package metadata and ABI differences. Use the same source revision and build settings on both sides.
-
-**What counts as a pass?**
-
-Follow the [2.0 acceptance criteria](PLAN.md#acceptance-criteria). Compare each result with the pinned pre-2.0 build. Record identical payloads by hash. For changed payloads, document the evidence for compatibility and any unresolved differences. Include both ABIs for Kindle and PocketBook even though the Mac timings sampled only one container per family. Physical device testing is optional under the 2.0 plan. This supersedes the device requirement in the original Qt 5 plan.
+Review mixed commits such as `2250a07`, `816695c` and `96eb14b` by path. Omit development notes when assembling each production commit. Deleting the files in a later commit would leave them in history. Inspect the proposed commit list, file history, diff and documentation links, then run the checks on the clean result. Use the `integrate` skill only after approval. Release and package publication require separate approval.
