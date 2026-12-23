@@ -14,14 +14,66 @@ import tempfile
 import zipfile
 
 
+def sections(data, listing):
+    result = {}
+    for index, name, address, offset, size in re.findall(
+            r'\[\s*(\d+)\]\s+(\.text|\.rodata)\s+PROGBITS\s+(\w+)\s+(\w+)\s+(\w+)', listing):
+        start, length = int(offset, 16), int(size, 16)
+        if start + length > len(data) or name in result:
+            raise ValueError(f'Invalid {name} section')
+        result[name] = (index, int(address, 16), data[start:start + length])
+    return result
+
+
+def arm_layout(binary, packaged, readelf):
+    listing = subprocess.check_output([readelf, '-W', '-S', '-s', str(binary)],
+                                      env={**os.environ, 'LC_ALL': 'C'}, text=True, errors='replace')
+    index, base, code = sections(binary.read_bytes(), listing)['.text']
+    if packaged.get('Machine') != 'ARM' or hashlib.sha256(code).hexdigest() != packaged.get('.text'):
+        raise ValueError(f'{binary}: .text does not match packaged ARM executable')
+    markers = {}
+    functions = set()
+    for line in listing.splitlines():
+        fields = line.split()
+        if len(fields) < 8 or fields[6] != index or not fields[0].endswith(':'):
+            continue
+        _, value, size, kind, _, _, _, name = fields[:8]
+        offset = int(value, 16) - base
+        if kind == 'FUNC':
+            functions.add((offset, int(size), name))
+        if re.fullmatch(r'\$[atd](?:\..*)?', name):
+            if not 0 <= offset <= len(code) or markers.setdefault(offset, name[1]) != name[1]:
+                raise ValueError(f'{binary}: invalid ARM mapping at {offset}')
+    if not markers or not functions:
+        raise ValueError(f'{binary}: supply an unstripped ELF with ARM mapping symbols')
+    return code, markers, functions
+
+
+def compare_layouts(before, after):
+    left, markers, functions = before
+    right, other, symbols = after
+    result = {'functions_match': functions == symbols,
+              'mapping_matches': len(left) == len(right) and markers == other}
+    if result['mapping_matches']:
+        changes = {'a': 0, 't': 0, 'd': 0, 'unmapped': 0}
+        offsets = sorted(set(markers) | {0, len(left)})
+        for start, end in zip(offsets, offsets[1:]):
+            a, b = left[start:end], right[start:end]
+            if a != b:
+                changes[markers.get(start, 'unmapped')] += sum(x != y for x, y in zip(a, b))
+        result['changed_bytes'] = changes
+    return result
+
+
 def elf_info(data, readelf):
     with tempfile.NamedTemporaryFile() as binary:
         binary.write(data)
         binary.flush()
         text = subprocess.check_output(
-            [readelf, '-W', '-h', '-l', '-d', '-A', '--dyn-syms', '-n', binary.name],
+            [readelf, '-W', '-h', '-l', '-d', '-A', '-S', '--dyn-syms', '-n', binary.name],
             env={**os.environ, 'LC_ALL': 'C'}, text=True, errors='replace')
-    info = {}
+    info = {name: hashlib.sha256(content).hexdigest()
+            for name, (_, _, content) in sections(data, text).items()}
     for key in ('Class', 'Data', 'Type', 'Machine', 'Flags', 'Tag_CPU_arch',
                 'Tag_FP_arch', 'Tag_ABI_VFP_args', 'Tag_Advanced_SIMD_arch', 'Build ID'):
         match = re.search(r'^\s*' + key + r':\s*(.+)$', text, re.M)
@@ -193,6 +245,9 @@ def main():
     parser.add_argument('--hard-sdk', type=Path)
     parser.add_argument('--softfp-sdk', type=Path)
     parser.add_argument('--reject-path', action='append', default=[])
+    parser.add_argument('--arm-text', nargs=3, action='append', default=[],
+                        metavar=('MEMBER', 'REFERENCE_ELF', 'CANDIDATE_ELF'),
+                        help='compare ARM mapping symbols using matching unstripped reader files')
     parser.add_argument('--report', type=Path, required=True)
     args = parser.parse_args()
     before, after = [inventory(path, args.readelf, args.reject_path)
@@ -214,10 +269,14 @@ def main():
             report['changed'][name] = diff
         else:
             report['identical'][name] = before[name]['sha256']
+    for name, left, right in args.arm_text:
+        layouts = [arm_layout(Path(path), records[name]['elf'], args.readelf)
+                   for path, records in ((left, before), (right, after))]
+        report.setdefault('arm_text', {})[name] = compare_layouts(*layouts)
     args.report.write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
     print(', '.join(f'{len(entries)} {key}' for key, entries in report.items()))
     # Any difference requires an explanation. The report alone cannot certify ABI compatibility.
-    return int(any(value for key, value in report.items() if key != 'identical'))
+    return int(any(value for key, value in report.items() if key not in ('identical', 'arm_text')))
 
 
 if __name__ == '__main__':

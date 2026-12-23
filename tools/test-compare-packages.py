@@ -18,6 +18,20 @@ def binary(flags, needs=(), imports=(), exports=()):
 
 
 class PackageComparison(unittest.TestCase):
+    def test_arm_ranges(self):
+        markers = {1: 't', 3: 'd', 4: 'a'}
+        left = (b'12345', markers, {'f'})
+        right = (b'XY3ZW', markers, {'f'})
+        result = compare['compare_layouts'](left, right)
+        self.assertEqual(result['changed_bytes'], {'t': 1, 'a': 1, 'd': 1, 'unmapped': 1})
+        self.assertNotIn('changed_bytes', compare['compare_layouts'](left, (b'12345', {}, set())))
+
+    def test_section_bounds(self):
+        listing = '  [ 2] .text PROGBITS 00001000 000002 000003 00 AX 0 0 8'
+        self.assertEqual(compare['sections'](b'01234', listing)['.text'], ('2', 4096, b'234'))
+        with self.assertRaises(ValueError):
+            compare['sections'](b'0123', listing)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
