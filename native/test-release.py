@@ -20,7 +20,7 @@ class ReleaseTest(unittest.TestCase):
         self.home = self.root / 'home'
         self.current = self.home / 'current'
         self.output = self.root / 'release'
-        for part in ('host', 'tools-5.2.1', 'tools-6.5.2', 'tools-6.8.3',
+        for part in ('host', 'tools-5.2.1', 'tools-6.5.2', 'tools-6.8.3', 'kobo-tests',
                      *sum(release.TARGETS.values(), [])):
             folder = self.parts / part
             folder.mkdir(parents=True)
@@ -156,9 +156,55 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn('Fetching bin', self.run_cli('update'))
         self.assertEqual(archive.read_bytes(), (self.output / 'bin.tar.xz').read_bytes())
 
+    def test_optional_kobo_runtime(self):
+        self.run_cli('prepare', 'android', success=False)
+        self.run_cli('install', 'kobo')
+        self.run_cli('prepare', 'android', success=False)
+        self.assertFalse((self.current / 'kobo-tests').exists())
+        self.assertTrue(os.access(self.current / 'bin/kobo-test', os.X_OK))
+        log = self.run_cli('install', 'kobo-tests')
+        self.assertEqual(log.count('Fetching '), 1)
+        self.assertEqual((self.current / 'families').read_text(), 'kobo\nkobo-tests\n')
+        self.run_cli('test', 'kindle', success=False)
+        self.run_cli('test', 'qt5', '--invalid', success=False)
+
+    def test_kobo_test_jobs(self):
+        self.run_cli('install', 'kobo')
+        for name, body in [('cmake', 'exit 0'), ('ctest', 'echo "$@"')]:
+            tool = self.root / name
+            tool.write_text('#!/bin/sh\n' + body + '\n')
+            tool.chmod(0o755)
+        env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}",
+                   KOBUILD_TEST_ACTION='run', KOBUILD_ARM_RUNNER='/unused')
+        for build, tests, expected in [('8', '', 4), ('2', '', 2), ('8', '8', 8),
+                                       ('', '1', 1), ('8', '0', None), ('', 'bad', None)]:
+            with self.subTest(build=build, tests=tests):
+                result = subprocess.run([self.current / 'bin/kobo-test', '--build', self.root],
+                                        env=dict(env, CMAKE_BUILD_PARALLEL_LEVEL=build,
+                                                 CTEST_PARALLEL_LEVEL=tests),
+                                        capture_output=True, text=True)
+                if expected is None:
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn('positive test job count', result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.split()[-2:], ['-j', str(expected)])
+
+    def test_android_target_check(self):
+        self.run_cli('install', 'android')
+        tool = self.current / 'bin/android-qt.cmake'
+        target = self.root / 'qt'
+        target.mkdir()
+        result = subprocess.run(['cmake', f'-Dcheck={target}', '-P', tool], text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('kobuild prepare android', ' '.join(result.stdout.split()))
+
     def test_android_is_independent(self):
         self.run_cli('install', 'android')
         self.assertTrue((self.current / 'bin/android.sh').is_file())
+        for name in ('manifest.json', 'android-qt.sha256', 'android-qt.cmake'):
+            self.assertTrue((self.current / 'bin' / name).is_file())
         self.assertFalse((self.current / 'host').exists())
         self.run_cli('install', 'unknown', success=False)
 

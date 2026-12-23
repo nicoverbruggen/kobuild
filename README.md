@@ -43,7 +43,7 @@ docker run --rm -v "$PWD:/work" -w /work localhost/kobuild:nickel-qt6 \
 
 ## Experimental 2.0 components
 
-Choose the archive for the machine that runs the build. Both Linux x86-64 and Apple Silicon archives target the same readers. Kobalt's existing build commands still use their pinned images. Use `kobuild` directly to try the native tools.
+Choose the archive for the machine that runs the build. Both Linux x86-64 and Apple Silicon archives target the same readers. Kobalt's existing build commands still use their pinned images. Use `kobuild` directly from Kobalt OSS for local builds without Docker. The build host does not need a Kobuild checkout. Creating a new SDK release still requires the pinned images on the input producer.
 
 One host kit supplies Clang 20.1.8, LLD and the LLVM binary tools for all six ARM32 readers. Each target has its own system headers, runtime libraries, GCC support objects and float ABI. Kindle and PocketBook share the Qt 6.8.3 generators. Kobo uses Qt 5.2.1 or 6.5.2. Android uses its own NDK compiler.
 
@@ -81,7 +81,7 @@ The installer selects files prefixed with `Linux-x86_64-` or `Darwin-arm64-` on 
 
 #### Update and build
 
-Install one or more of `kobo`, `kindle`, `pocketbook` and `android`, or use `kobuild install --all`. To update, select the new release and its digest, then run `kobuild update`. Each install retains the selected families. The installer checks cached downloads, fetches changed archives and switches `current` only after extraction and link checks succeed. The archive cache and older installations remain under `KOBUILD_HOME`. Use a fresh build directory after moving or changing the SDK.
+Install one or more of `kobo`, `kindle`, `pocketbook`, `android` and `kobo-tests`, or use `kobuild install --all`. Only `kobo-tests` and `--all` fetch the optional Kobo test runtime. To update, select the new release and its digest, then run `kobuild update`. Each install retains the selected families. The installer checks cached downloads, fetches changed archives and switches `current` only after extraction and link checks succeed. The archive cache and older installations remain under `KOBUILD_HOME`. Use a fresh build directory after moving or changing the SDK.
 
 E-reader builds need Ninja, Git, Make, pkg-config, patch, host binutils for Autotools, GNU tar and standard shell tools. The tested Linux kit requires glibc 2.38 or newer, libstdc++, zlib and PCRE2-16. The Mac host archive includes GNU tar. Use a configured Kobalt OSS checkout with a matching font table. To prepare the table and dependency downloads before going offline, install Kobalt's desktop Qt build prerequisites and run `kobuild prepare` from that checkout. Alternatively, supply the matching table through `KOBALT_FONT_TABLE` and run `cmake -P dependencies/prepare-archives.cmake`.
 
@@ -96,11 +96,33 @@ kobuild archive pocketbook
 
 For Kobo use `kobuild build qt5` or `kobuild build qt6`. For Android use `kobuild build android` with the [local Android prerequisites](#native-android-debug-apk). The Android component installs the build scripts only. Set `KOBUILD_BUILD_ROOT` to an absolute output directory under the checkout's `build/` to override the default `build/kobuild`. Keep both runtimes of each universal ZIP at the same source revision and build number.
 
+#### Test the Kobo adapters
+
+Run `kobuild prepare` once from Kobalt OSS. Use `kobuild test qt5 --build-only` or `kobuild test qt6 --build-only` to compile the ARM tests with the normal Kobo kit. These builds use separate directories under `$KOBUILD_BUILD_ROOT/tests`. They do not change the package configuration.
+
+For execution, install `kobo-tests`. This also selects `kobo`. On Linux with `qemu-arm` on PATH, run the two test commands below. On Apple Silicon use `qemu-system-arm`, `cpio` and a trusted ARMv7 Linux kernel with built-in support for the QEMU virt board, initramfs, devtmpfs and PL011. Set `KOBUILD_ARM_KERNEL` to its absolute path before running the tests. This selects system QEMU on either host. For example, use the Debian armhf installer kernel from `images/netboot/vmlinuz` and verify its SHA-256 against the matching Debian installation image checksums. The kernel is separate from the SDK.
+
+```sh
+kobuild install kobo-tests
+kobuild test qt5
+kobuild test qt6
+```
+
+The test runner uses up to four jobs by default. It honors a smaller positive `CMAKE_BUILD_PARALLEL_LEVEL`. Set `CTEST_PARALLEL_LEVEL` to a positive integer to override the test job count. Each system guest can use up to 1 GiB of RAM plus QEMU overhead. Use `CTEST_PARALLEL_LEVEL=1` for a serial run.
+
+System QEMU prepares the shared files once per suite and starts a fresh, headless guest for each test. It has no network or disk. The guest sees the test executable, fixture and asset paths, Qt libraries, plugins and test runtime. The runner removes its temporary RAM filesystem when the test ends. If you have a separate qemu-arm compatible runner, set `KOBUILD_ARM_RUNNER` to its absolute executable path. The runner receives the original CTest arguments and must supply its own runtime.
+
+Both built-in runners use the pinned Linux cross loader and offscreen Qt plugin. A pass exercises application behavior with those libraries. Check the shipped packages separately on the intended firmware, especially the firmware 4 loader.
+
+#### Compare ARM readers
+
+Use `python3 tools/compare-packages.py reference.zip candidate.zip --readelf "$KOBUILD_HOME/current/host/bin/llvm-readelf" --report build/comparison.json` in Kobuild. Add `--hard-sdk` and `--softfp-sdk` with the installed target directories to check dependencies. Pass `--arm-text MEMBER REFERENCE_ELF CANDIDATE_ELF` for each reader to compare ARM, Thumb and data ranges. Supply the ZIP member name and the two matching unstripped files. The checker verifies each code section against its packaged copy. It reports changed byte counts only for matching mapping boundaries. A nonzero result requires review. Matching instructions alone cannot establish equal runtime behavior.
+
 ### Native CI artifacts
 
 [Build native SDKs](.github/workflows/native.yml) runs on pushes to `develop` that change the native recipes, workflow or notices. Manual runs become available when the workflow is on the default branch. Branch and manual builds have read-only repository permissions and create temporary Actions artifacts. See [Version 2 releases](#version-2-releases) for tag builds.
 
-Linux reads the six pinned images in [input.sh](native/input.sh) and saves the target files and Qt 6 sources in `reader-inputs` for one day. Both host jobs check those files and build LLVM and the Qt generators natively. Neither host job needs a container engine. Each job tests a fresh installation from its tar file. The image job downloads the tested Linux tar, builds the consolidated image and verifies the installed manifest and component checksums offline.
+Linux reads the six pinned images in [input.sh](native/input.sh) and saves the target files, Kobo test runtimes and Qt 6 sources in `reader-inputs` for one day. Both host jobs check those files and build LLVM and the Qt generators natively. Neither host job needs a container engine. Each job tests a fresh installation from its tar file. The image job downloads the tested Linux tar, builds the consolidated image and verifies the installed manifest and component checksums offline.
 
 | Actions artifact | Use |
 | --- | --- |
@@ -120,6 +142,7 @@ bash native/components.sh "$SDK" "$root"
 for target in qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
     bash native/prepare.sh "$target" build/device-work "$root" "$root/host" || exit 1
 done
+bash native/test-kit.sh "$root"
 python3 native/release.py "$root" build/release 2.0.0-dev
 python3 -B native/test-release.py
 python3 -B tools/test-compare-packages.py
@@ -205,7 +228,17 @@ bash "$DEVICES/bin/archive.sh" pocketbook
 
 ### Native Android debug APK
 
-Run `bash /path/to/kobuild/native/android.sh` from Kobalt OSS with the same font table. The script also ships in `$DEVICES/bin`. It uses Qt 6.11.3 for the host and Android ARM64, JDK 21, Android platform 36, Build Tools 36.0.0, NDK 27.2.12479018 and platform tools. Set `QT_HOST_PATH`, `QT_ANDROID_ARM64_PATH`, `JAVA_HOME` and `ANDROID_HOME` if the defaults in [android.sh](native/android.sh) differ from your installation. On Linux, set all four paths. Use a complete Perl installation for OpenSSL (including FindBin and Time::Piece) and unzip for the APK size check. Gradle and the application dependencies need network access on the first run. The script runs the Java checks, builds the debug APK, runs the Gradle unit tests and verifies the APK signature. It leaves release signing to the existing release workflow.
+Use Qt 6.11.3 desktop tools, JDK 21, Android platform 36, Build Tools 36.0.0, NDK 27.2.12479018 and platform tools. Set `QT_HOST_PATH`, `JAVA_HOME` and `ANDROID_HOME` on Linux or if the Mac defaults in [android.sh](native/android.sh) differ. OpenSSL needs Perl with FindBin and Time::Piece. Install unzip for the APK size check. Prepare the Kobalt dependencies and font table as above. Gradle also needs network access on the first run.
+
+```sh
+kobuild install android
+kobuild prepare android
+kobuild build android
+```
+
+The optional preparation step downloads the two Android ARM64 Qt archives pinned in [the Android manifest](android/manifest.json), verifies both and installs them under `$KOBUILD_HOME/android`. It leaves the desktop Qt kit, Android SDK and licenses untouched. The build checks the target libraries and plugins against [the pinned hashes](native/android-qt.sha256). A different Qt patch build or an extra SVG module can change the APK even when the displayed Qt version matches.
+
+An explicit `QT_ANDROID_ARM64_PATH` takes precedence. Unset it to use the prepared kit. Without either, the Mac default is `$HOME/Qt/6.11.3/android_arm64_v8a`. Use a fresh output directory when changing kits. The build runs the Java checks, assembles the debug APK, runs the Gradle unit tests, checks 16 KiB alignment and verifies the signature. Release signing stays in the existing release workflow.
 
 ## Releases
 

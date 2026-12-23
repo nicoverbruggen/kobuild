@@ -21,6 +21,12 @@ else()
         file(GLOB libs "${root}/usr/lib/libQt5${module}.so*")
         file(COPY ${libs} DESTINATION "${usr}/lib")
     endforeach()
+    file(COPY "${root}/usr/lib/cmake/Qt5Sql/Qt5Sql_QSQLiteDriverPlugin.cmake"
+        DESTINATION "${usr}/lib/cmake/Qt5Sql")
+    foreach(plugin sqldrivers/libqsqlite.so platforms/libqoffscreen.so)
+        get_filename_component(folder "${plugin}" DIRECTORY)
+        file(COPY "${root}/usr/plugins/${plugin}" DESTINATION "${usr}/plugins/${folder}")
+    endforeach()
     # Keep both the linker names and the SONAME chains for direct and
     # indirect dependencies. In particular QtCore needs ICU and its data.
     file(GLOB runtime "${root}/lib/ld-*.so*" "${root}/lib/libgcc_s.so*"

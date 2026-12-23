@@ -9,7 +9,8 @@ for target in qt5 qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
     image=$(bash native/input.sh image "$target")
     inputs=("$target")
     case $target in
-        qt6) inputs+=(tools-6.5.2) ;;
+        qt5) inputs+=(test-qt5) ;;
+        qt6) inputs+=(tools-6.5.2 test-qt6) ;;
         kindle) inputs+=(tools-6.8.3) ;;
     esac
     for input in "${inputs[@]}"; do

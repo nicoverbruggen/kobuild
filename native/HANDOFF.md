@@ -1,6 +1,8 @@
 # Apple Silicon handoff
 
-Start a session in the Project E-Ink workspace on an Apple Silicon Mac with this goal.
+See [build 2258](PROGRESS.md#docker-free-local-builds-on-apple-silicon) for the local validation results and verified archive. The historical commands below reproduce the earlier baseline. For the current recipes, capture fresh inputs with `.github/scripts/native-inputs.sh` and use the same source tree for `.github/scripts/native-archives.sh`. The old eight-stream artifact lacks the two Kobo test runtimes. Keep existing verified archives outside the recipe output directory.
+
+To repeat the validation, start a session in the Project E-Ink workspace on an Apple Silicon Mac with this goal.
 
 ```text
 /goal Validate Kobuild develop on Apple Silicon. Reuse a tested Darwin-arm64 archive or build one locally. Read the workspace and repository instructions, native/HANDOFF.md, native/PLAN.md and native/PROGRESS.md. Compare Kobalt OSS develop packages from the native tools, pinned Docker SDKs and consolidated reader image. Keep application sources unchanged. Record the evidence and remaining differences in native/PROGRESS.md. Do not publish, install on devices, change Git history or integrate into main.
@@ -21,7 +23,7 @@ The tests used Kobalt OSS `76f63e8b`, build 2217, from the pinned SDK images, th
 
 All three PocketBook ZIPs had the same paths. Only the two reader executables differed in content between the native and consolidated builds, including changes in `.text` and `.rodata`. Compared with the pinned build, both platform plugins also differed in content. The plugins had mode `0755` in the native ZIP and `0644` in both image ZIPs. Check permissions in the ZIP because the emulated FAT volume does not preserve them.
 
-## What remains on Apple Silicon
+## Repeat the Apple Silicon checks
 
 Start with the corrected Darwin archive. Verify installation and relocation, build all four Kobalt ZIPs and repeat the runtime checks with the Mac outputs. Record which tests ran under full firmware and which used only a loader. If a target is unavailable, record the gap and continue with the other targets.
 

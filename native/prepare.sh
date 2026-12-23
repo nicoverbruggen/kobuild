@@ -62,6 +62,9 @@ ln -s ../sysroot "$tmp/$triple/sysroot"
 ln -s "../tools-$version" "$tmp/host"
 cp "$here/toolchain.cmake" "$tmp/"
 if [[ $target == qt6 ]]; then
+    # Auto-import is disabled because the slim SDK omits other SQL drivers.
+    # Load the real SQLite target after Qt6::Sql has been defined.
+    echo 'include("${CMAKE_CURRENT_LIST_DIR}/Qt6QSQLiteDriverPluginConfig.cmake")' >> "$tmp/qt/lib/cmake/Qt6Sql/Qt6SqlPlugins.cmake"
     # Test the object file before linking. A hidden descriptor cannot be
     # found by dlsym even when the executable exports all its other symbols.
     KOBUILD_ARM_SDK="$arm" "$tmp/bin/c++" -std=c++17 -fPIC -I"$tmp/qt/include" \
@@ -77,6 +80,6 @@ fi
 cmake -Droot="$tmp" -P "$here/index.cmake"
 mkdir -p "$dest/bin"
 install -m 755 "$here"/{build,archive,android,source,check-kindle,check-kobo}.sh "$dest/bin/"
-cp "$here/package.cmake" "$dest/bin/"
+cp "$here"/{package.cmake,android-qt.cmake,android-qt.sha256} "$here/../android/manifest.json" "$dest/bin/"
 mv "$tmp" "$sdk"
 trap - EXIT

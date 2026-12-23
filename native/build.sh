@@ -36,12 +36,18 @@ case $target in
         options+=(-DCMAKE_EXE_LINKER_FLAGS=-Wl,--disable-new-dtags) ;;
 esac
 cache=$(cmake -P dependencies/cache.cmake)
+if [[ $product == kobo && -n ${KOBUILD_KOBO_TEST:-} ]]; then
+    options+=(-DKOBALT_BUILD_TESTS=ON -DKOBALT_QEMU="$KOBUILD_KOBO_TEST")
+fi
 maps="-ffile-prefix-map=$PWD=. -ffile-prefix-map=$cache=dependencies -ffile-prefix-map=$sdk=sdk -ffile-prefix-map=$KOBUILD_ARM_SDK=llvm"
 cmake -S . -B "$out" -G Ninja --toolchain "$sdk/toolchain.cmake" \
     -DKOBALT_TARGET="$product" -DCMAKE_BUILD_TYPE="$type" -DQT_HOST_PATH="$QT_HOST_PATH" \
     -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" \
     -DKOBALT_SDK_ID="$(cat "$KOBUILD_ARM_SDK/sdk-id")-$(cat "$sdk/sdk-id")-$(cat "$sdk/host/sdk-id")" "${options[@]}"
 if [[ $product == kobo ]]; then
+    if [[ -n ${KOBUILD_KOBO_TEST:-} ]]; then
+        exec "$KOBUILD_KOBO_TEST" --build "$out"
+    fi
     cmake --build "$out" --target check-package
     bash "$here/check-kobo.sh" "$out" "$sdk"
     exit

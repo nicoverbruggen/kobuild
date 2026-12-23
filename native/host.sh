@@ -63,6 +63,12 @@ for tool in moc rcc uic; do
     if [[ $(uname) == Darwin ]]; then codesign --force --sign - "$tmp/libexec/$tool"; fi
     "$tmp/libexec/$tool" --version 2>&1 | grep -F "$version"
 done
+# Host zstd availability must not change the required target Qt symbols.
+if "$tmp/libexec/rcc" --help | grep -Fq '[zstd]'; then
+    mv "$tmp/libexec/rcc" "$tmp/libexec/rcc-bin"
+    install -m 755 "$here/rcc" "$tmp/libexec/rcc"
+fi
+"$tmp/libexec/rcc" --version 2>&1 | grep -F "rcc $version"
 cmake -Droot="$tmp" -P "$here/index.cmake"
 mv "$tmp" "$dest"
 trap - EXIT

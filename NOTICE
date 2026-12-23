@@ -7,6 +7,13 @@ below refer to the original build images. The experimental archives do not
 include the full source trees. Verify corresponding sources and redistribution
 terms before publishing them, including the NickelTC and InkView inputs.
 
+The optional kobo-tests component uses the two pinned Kobo images.
+Each test runtime records its input library paths and Ubuntu package
+versions under notices. That directory also contains package copyright
+files and common license texts. The Qt 6 test fonts include the DejaVu
+notice under fonts/LICENSE. Review the matching runtime sources before
+redistribution. The Linux guest kernel and QEMU are supplied separately.
+
 The SDK images include third-party software under its own licenses. The MIT
 license does not replace the terms of Qt, its patches, or other dependencies.
 

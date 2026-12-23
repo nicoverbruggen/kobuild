@@ -5,8 +5,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 input=${2:?Expected reader target or Qt source}
 case "$input" in
-    qt5) digest=27861f48f6fb92e106f2cd0d5b99a1a9d893b9bb95f391fc8940bbb7f6b55317 ;;
-    qt6|tools-6.5.2)
+    qt5|test-qt5) digest=27861f48f6fb92e106f2cd0d5b99a1a9d893b9bb95f391fc8940bbb7f6b55317 ;;
+    qt6|test-qt6|tools-6.5.2)
         digest=0e9ff2d3afe09f963031204e53184bcafeeac5e0a47deb157b192db1438d557c
         triple=arm-linux-gnueabihf ;;
     kindle|tools-6.8.3)
@@ -41,8 +41,8 @@ source "$here/../tools/engine.sh"
 engine=$(container_engine)
 run=("$engine" run --rm --pull=missing --read-only --network none)
 case "$input" in
-    qt5|tools-6.5.2) ;;
-    qt6)
+    qt5|test-qt5|tools-6.5.2) ;;
+    qt6|test-qt6)
         case $(uname -m) in
             arm64|aarch64) run+=(--platform linux/arm64) ;;
             x86_64) run+=(--platform linux/amd64) ;;
@@ -50,6 +50,8 @@ case "$input" in
     *) run+=(--platform linux/amd64) ;;
 esac
 case "$input" in
+    test-qt5|test-qt6)
+        "${run[@]}" --tmpfs /tmp -i "$image" bash -s -- "$input" < "$here/test-runtime.sh" ;;
     qt5)
         "${run[@]}" "$image" \
             tar -cf - -C /tc/qt5 include cxx-compat.h sysroot \

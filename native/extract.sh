@@ -39,6 +39,7 @@ if [[ $target == pocketbook* ]]; then files+=("${qt#/}/lib/libQt6FbSupport.a"); 
 map_tree "$gcc" gcc "$gcc"/crt*.o "$gcc"/libgcc*.a
 map_tree "$cxx" cxx "$cxx"/*
 if [[ $target == qt6 ]]; then
+    files+=("${qt#/}"/plugins/{sqldrivers/libqsqlite.so,platforms/libqoffscreen.so})
     for include in "$root"/include/*; do
         if [[ $include != "$root/include/c++" ]]; then files+=("${include#/}"); fi
     done

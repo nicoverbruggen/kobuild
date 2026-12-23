@@ -1,22 +1,35 @@
 #!/usr/bin/env bash
 # Build the ARM64 debug APK from a Kobalt OSS checkout.
 set -euo pipefail
-source "$(dirname "$0")/source.sh" android
+here=$(cd "$(dirname "$0")" && pwd -P)
+source "$here/source.sh" android
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018"
 export JAVA_HOME="${JAVA_HOME:-$ANDROID_HOME/jdk/jdk-21.0.12.1+1/Contents/Home}"
 export QT_HOST_PATH="${QT_HOST_PATH:-$HOME/Qt/6.11.3/macos}"
-export QT_ANDROID_ARM64_PATH="${QT_ANDROID_ARM64_PATH:-$HOME/Qt/6.11.3/android_arm64_v8a}"
+default_kit=$HOME/Qt/6.11.3/android_arm64_v8a
+if [[ -n ${KOBUILD_HOME:-} && -d $KOBUILD_HOME/android/current ]]; then
+    default_kit=$(cd "$KOBUILD_HOME/android/current" && pwd -P)
+fi
+export QT_ANDROID_ARM64_PATH="${QT_ANDROID_ARM64_PATH:-$default_kit}"
 export KOBUILD_ANDROID_BUILD_TOOLS=36.0.0
-export GRADLE_USER_HOME="$PWD/build/gradle"
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$PWD/build/gradle}"
 export ANDROID_USER_HOME="$out/user-home"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 export KOBALT_ANDROID_HOST_ARCH="$(uname -m)"
 export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.workers.max=${CMAKE_BUILD_PARALLEL_LEVEL:-2} -Dorg.gradle.daemon=false"
-test -x "$JAVA_HOME/bin/java"
-test -x "$QT_HOST_PATH/bin/androiddeployqt"
-test -d "$ANDROID_NDK_ROOT"
+for tool in "$JAVA_HOME/bin/java" "$QT_HOST_PATH/bin/androiddeployqt" \
+    "$ANDROID_HOME/build-tools/$KOBUILD_ANDROID_BUILD_TOOLS/"{apksigner,zipalign}; do
+    [[ -x $tool ]] || { echo "Missing Android prerequisite: $tool" >&2; exit 1; }
+done
+grep -q '^JAVA_VERSION="21\.' "$JAVA_HOME/release" || { echo "Expected JDK 21" >&2; exit 1; }
+grep -Fq 'set(PACKAGE_VERSION "6.11.3")' "$QT_HOST_PATH/lib/cmake/Qt6/Qt6ConfigVersionImpl.cmake" ||
+    { echo "Expected Qt 6.11.3 host tools" >&2; exit 1; }
+grep -Eq '^Pkg.Revision *= *27\.2\.12479018$' "$ANDROID_NDK_ROOT/source.properties" ||
+    { echo "Expected Android NDK 27.2.12479018" >&2; exit 1; }
+[[ -s $ANDROID_HOME/platforms/android-36/android.jar ]] || { echo "Missing Android platform 36" >&2; exit 1; }
+cmake -Dcheck="$QT_ANDROID_ARM64_PATH" -P "$here/android-qt.cmake"
 cmake -DOUTPUT="$out/user-folders-tests" -P cmake/android/check-user-folders.cmake
 # Keep debug line tables usable without embedding the machine's checkout,
 # dependency cache or SDK installation paths in the distributed APK.
@@ -59,6 +72,7 @@ if (( overhead > max_overhead )); then
     echo "Final APK has $overhead bytes of ZIP overhead (limit $max_overhead): $apk" >&2
     exit 1
 fi
+"$ANDROID_HOME/build-tools/$KOBUILD_ANDROID_BUILD_TOOLS/zipalign" -c -P 16 4 "$apk"
 "$ANDROID_HOME/build-tools/$KOBUILD_ANDROID_BUILD_TOOLS/apksigner" verify "$apk"
 if [[ -n $backup ]]; then
     trap - EXIT

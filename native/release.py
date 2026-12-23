@@ -14,6 +14,7 @@ import tarfile
 HERE = Path(__file__).resolve().parent
 TARGETS = {
     'kobo': ['qt5', 'qt6'],
+    'kobo-tests': [],
     'kindle': ['kindle', 'kindle-softfp'],
     'pocketbook': ['pocketbook', 'pocketbook-armhf'],
     'android': [],
@@ -68,6 +69,9 @@ def package(root, output, version):
     families = {}
     for family, targets in TARGETS.items():
         required = ['bin']
+        if family == 'kobo-tests':
+            revisions[family] = (root / family / 'sdk-id').read_text().strip()
+            required.append(family)
         if targets:
             required.append('host')
         for target in targets:
@@ -79,7 +83,9 @@ def package(root, output, version):
         families[family] = sorted(set(required))
 
     for name in ['build.sh', 'archive.sh', 'source.sh', 'check-kindle.sh', 'check-kobo.sh',
-                 'package.cmake', 'android.sh', '../LICENSE', '../NOTICE']:
+                 'package.cmake', 'android.sh', 'android-qt.cmake', 'android-qt.sha256',
+                 '../android/manifest.json',
+                 'kobo-test', '../LICENSE', '../NOTICE']:
         components['bin']['bin/' + Path(name).name] = HERE / name
 
     # Group identical target data by the exact set of SDKs that needs it.

@@ -27,7 +27,7 @@ cp -R "$sdk/licenses/qt" "$tools/licenses"
 cp -R "$sdk"/{gcc,include,cxx-compat.h,target-image} "$qt/"
 mkdir -p "$qt/sysroot/usr" "$qt/licenses"
 cp -R "$sdk/sysroot/lib" "$qt/sysroot/"
-cp -R "$sdk/sysroot/usr/"{include,lib,mkspecs} "$qt/sysroot/usr/"
+cp -R "$sdk/sysroot/usr/"{include,lib,mkspecs,plugins} "$qt/sysroot/usr/"
 ln -s ../../../tools-5.2.1/libexec "$qt/sysroot/usr/bin"
 for file in "$sdk"/licenses/*; do
     case ${file##*/} in tar-COPYING|llvm) continue ;; esac

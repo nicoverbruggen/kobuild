@@ -30,9 +30,12 @@ maps="-ffile-prefix-map=$PWD=. -ffile-prefix-map=$cache=dependencies -ffile-pref
 
 # Nested CMake projects receive CMAKE_TOOLCHAIN_FILE but do not inherit
 # KOBALT_KOBO_QT5_TOOLCHAIN. Give them the prepared file directly.
+tests=OFF
+if [[ -n ${KOBUILD_KOBO_TEST:-} ]]; then tests=ON; fi
 cmake -S . -B "$out" -G Ninja --toolchain "$sdk/toolchain.cmake" \
     -DKOBALT_TARGET=kobo -DKOBALT_QT_MAJOR=5 -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-    -DKOBALT_BUILD_TESTS=OFF -DKOBALT_VERBOSE_DIAGNOSTICS=ON \
+    -DKOBALT_BUILD_TESTS="$tests" -DKOBALT_VERBOSE_DIAGNOSTICS=ON \
+    ${KOBUILD_KOBO_TEST:+"-DKOBALT_QEMU=$KOBUILD_KOBO_TEST"} \
     -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" \
     '-DCMAKE_C_COMPILER_LAUNCHER=env;KOBUILD_KOBALT=1' \
     '-DCMAKE_CXX_COMPILER_LAUNCHER=env;KOBUILD_KOBALT=1' \
@@ -40,6 +43,7 @@ cmake -S . -B "$out" -G Ninja --toolchain "$sdk/toolchain.cmake" \
     -DKOBALT_BUILD_NUMBER="$KOBALT_BUILD_NUMBER" -DKOBALT_SDK_ID="$identity" \
     -DKOBALT_DEPENDENCY_JOBS="${KOBALT_DEPENDENCY_JOBS:-2}" \
     -DKOBALT_KOBO_NM="$sdk/bin/llvm-nm"
+if [[ $tests == ON ]]; then exec "$KOBUILD_KOBO_TEST" --build "$out"; fi
 cmake --build "$out" --target check-package
 tmp=$(mktemp -d "$out/check-zip.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT

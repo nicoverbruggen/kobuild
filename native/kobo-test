@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# CTest supplies the Qt library directory and the ARM test arguments.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+if [[ $1 == --build ]]; then
+    export KOBUILD_TEST_OUT="$2" KOBUILD_TEST_SOURCE="$PWD"
+    if [[ $KOBUILD_TEST_ACTION == run && -z ${KOBUILD_ARM_RUNNER:-} ]]; then
+        [[ -d $root/kobo-tests ]] || { echo "Run kobuild install kobo-tests" >&2; exit 1; }
+        if [[ -n ${KOBUILD_ARM_KERNEL:-} ]]; then
+            [[ $KOBUILD_ARM_KERNEL == /* && -s $KOBUILD_ARM_KERNEL ]] ||
+                { echo "Set KOBUILD_ARM_KERNEL to an absolute ARM kernel path" >&2; exit 1; }
+            command -v qemu-system-arm >/dev/null && command -v cpio >/dev/null ||
+                { echo "System tests require qemu-system-arm and cpio" >&2; exit 1; }
+            KOBUILD_ARM_SDK="$root/host" "$root/qt6/bin/cc" -O2 "$root/kobo-tests/test-init.c" -o "$2/test-init"
+        elif ! command -v qemu-arm >/dev/null; then
+            echo "Set KOBUILD_ARM_KERNEL for system QEMU, supply KOBUILD_ARM_RUNNER or use --build-only." >&2
+            exit 1
+        fi
+    fi
+    cmake --build "$2" --target kobo-tests
+    if [[ $KOBUILD_TEST_ACTION == --build-only ]]; then exit 0; fi
+    jobs=${CTEST_PARALLEL_LEVEL:-${CMAKE_BUILD_PARALLEL_LEVEL:-4}}
+    [[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo "Expected a positive test job count" >&2; exit 2; }
+    if [[ -z ${CTEST_PARALLEL_LEVEL:-} && $jobs -gt 4 ]]; then jobs=4; fi
+    if [[ -n ${KOBUILD_ARM_KERNEL:-} && -z ${KOBUILD_ARM_RUNNER:-} ]]; then
+        common=$(mktemp -d "$2/suite.XXXXXX")
+        trap 'rm -rf "$common"' EXIT
+        export KOBUILD_TEST_INITRD="$common/initrd"
+        bash "$root/kobo-tests/test-system.sh" --prepare
+    fi
+    ctest --test-dir "$2" --output-on-failure -j "$jobs"
+    exit 0
+fi
+if [[ -n ${KOBUILD_ARM_RUNNER:-} ]]; then exec "$KOBUILD_ARM_RUNNER" "$@"; fi
+if [[ -n ${KOBUILD_ARM_KERNEL:-} ]]; then exec bash "$root/kobo-tests/test-system.sh" "$@"; fi
+[[ $1 == -L && $3 == -E && $4 == LD_LIBRARY_PATH=* ]] || exit 2
+runtime="$root/kobo-tests/${KOBUILD_TEST_OUT##*/}"
+env_args=(-L "$runtime" -E "${4%%:*}:$runtime/lib")
+if [[ -f $runtime/fonts.conf ]]; then
+    # This ARM fontconfig resolves the relative fonts directory from cwd.
+    cd "$runtime"
+    env_args+=(-E "FONTCONFIG_FILE=$runtime/fonts.conf" -E "FONTCONFIG_PATH=$runtime"
+               -E "LOCPATH=$runtime/locale" -E LC_ALL=C.UTF-8)
+fi
+exec qemu-arm "${env_args[@]}" "${@:5}"

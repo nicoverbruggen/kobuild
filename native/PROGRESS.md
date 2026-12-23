@@ -1,5 +1,218 @@
 # Native device builds
 
+## Docker-free local builds on Apple Silicon
+
+On 2026-12-23, use the working tree based on Kobuild `8c822bc203936ad82336563068048f7e8069288f`. The results below supersede the build 2246 findings for local use. All builds used an isolated clean Kobalt OSS checkout at `73749b0cf47f4574fb9885bb7d0d41c1fb5f40c0`, build 2258, official update configuration, the same dependency inputs and the same bundled font table (SHA-256 `f89b10e244ca102ac45fb99f8604a8c5c19f2c76e3734b7725636871987ba487`). No changes to Kobalt were needed. The M4 Pro used eight native jobs and four dependency or container jobs. Ignore build speed comparisons because host load varied.
+
+### Final Mac SDK
+
+Run the pinned input and host archive scripts in a fresh build directory. The input job now captures ten streams including the two test runtimes. Use the same host components and `native/release.py` to package the final launcher and runner. The retained `build/kobuild-Darwin-arm64-2258.tar` is version `2.0.0-dev.2258.4`, 135,646,720 bytes, SHA-256 `8cf8462004175592c52bb7a43fac8de3caeeaeae592678d7264ea701f8d48953`. Keep the older build 2246 archive separately.
+
+Verify `SHA256SUMS`, install Kobo (54,438,476 component bytes), add Kindle and PocketBook (120,291,232 total), then add `kobo-tests` (15,293,612 more). Run `install --all` and `update`. The update fetched zero component bytes. The six reader kits measured 489,499 KiB with `du -Ask`, or 539,639 KiB with tests and Android scripts. This excludes the archive cache, old selections, external Android tools and QEMU. After relocation, all component checksums, nine generator versions, both Qt plugin probes and six case-sensitive ARM header and link probes passed. The softfp probes reported `0x5000200` and the four hard-float probes reported `0x5000400`. The 13 installer tests, seven comparison tests and simulated release workflow passed. No publication ran.
+
+For the Mac adapter tests use the Debian ARM kernel with SHA-256 `1a5b58e752f586291644154ac97cfab4b9aa8236721b68c7fc675d15f746a66d`. Use the separate test output paths in [Test the Kobo adapters](../README.md#test-the-kobo-adapters). The original sequential run took about 183 seconds across both suites. Sharing the common initramfs files gave about 49 seconds with four guests and 42 with eight, excluding compilation. Both settings passed all 30 tests. Sampled memory pressure stayed normal and swap usage stayed at zero. Use four by default. On Linux, mount fixtures, source assets and test outputs at their compiled paths when crossing hosts. Qt 6 fontconfig resolved the relative font directory from the working directory. Running from the runtime directory fixed the settings and keyboard checks.
+
+### Reproduce the comparison
+
+Follow [Install and build](../README.md#install-and-build). Run `kobuild prepare` once. Set `KOBALT_FONT_TABLE` to the generated table, `KOBALT_BUILD_NUMBER=2258` and a separate absolute `KOBUILD_BUILD_ROOT` per method. Use Kobo diagnostics with tests off, Kindle and PocketBook Release, and Android ARM64 debug. Build each reader target and run `kobuild archive` for both universal packages. Use Kobalt's corresponding presets, package scripts and image digests from [Build inputs and package differences](#build-inputs-and-package-differences) for the controls. Both Kobo controls and Android used Linux ARM64. The Kindle and PocketBook controls and consolidated reader builds used emulated Linux AMD64. Local builds used native Darwin ARM64 tools.
+
+The package and emulator matrix used the development kit `2.0.0-dev.2258` with the previous verified Mac toolchain and updated components. The consolidated run used the reader image below with an updated Linux SDK mounted over its kit. The Linux archive from run 51316007697 had SHA-256 `d04ee47f7eddbfbdb08cdb011f7654f36805a9ed71bbbbd89f34cd33790b38cf`. This checks the SDK in the image environment. A fresh hosted build of the final image remains separate.
+
+| Package | Method | SHA-256 |
+| --- | --- | --- |
+| android | native | `7b6e483ee846ca43ccd7e3d51e1777c0d2b33f98c34b460e0726eee26206dc2d` |
+| android | pinned | `b7ed9698d824cd96166adf63db8223b78ebb36b5be4f22ff3a92e9f18e5920a9` |
+| kindle | native | `69ae1ceb70f5029256358f344e593f23b8f17ecf475c38e74c10c4bac2bda121` |
+| kindle | pinned | `1762c78f42ec4ebfa3ac76ad5c79406dbab2dc14a72afbe6cc441e8328f4078a` |
+| kindle | readers | `000010233296e25e7ea9056a747afe26f777dfaebaf1dd2896e554d672ab5b63` |
+| pocketbook | native | `0f1743557ea7abc6d0664534abcc016df47aeb718cc912e51c12a3d588e1f64e` |
+| pocketbook | pinned | `a80e2b4bfd990684c5ffd9c27342c138a6efceff76ee8051b6952f40cca12589` |
+| pocketbook | readers | `e99ae6c024946044c49e4e597a274d28d2ea8b498b187e1c46ba77b68cd8019f` |
+| qt5 | native | `c1a7466e68791a739710af1118e5bd0a632abe141602250210c052bc23e60b45` |
+| qt5 | pinned | `788b53bb0818efbaea113f4210b54dd06fe2859b677aa3c9e8dfff853bf621bb` |
+| qt5 | readers | `06c320074f8d3c11d70b7190fa82edb62d1ae16741f187698a6aed59e5b56847` |
+| qt6 | native | `31b216006617d3eb84e79ff0030872ceff483e3a7e4812e8c8e2cb3818641829` |
+| qt6 | pinned | `ee78b0529fde88c5056c274b53309dfc3417454cc54aee442353f5d7b74ebd27` |
+| qt6 | readers | `89dcec7b504d6576a88945b7f461adfc9ec0e320f22abaed3fdc3ce857744c82` |
+
+Compare each pinned ZIP to each candidate and the two candidates to one another with [compare-packages.py](../tools/compare-packages.py). Supply the matching SDKs, LLVM reader and four path probes listed below. For the last pair also pass `--arm-text MEMBER NATIVE_ELF LINUX_ELF` for each reader, using its unstripped output. All 13 comparisons had the same entry sets and permissions. Against pinned, both candidates matched 251/255 files per Kobo ZIP, 292/303 for Kindle and 299/303 for PocketBook. The differing files follow the build 2246 pattern below. The two candidates also matched each Kobo bootstrap. Neither candidate reader contained a probed host path.
+
+The GCC and Clang builds differ in code generation and exported C++ symbols. No named C function disappeared. Clang imports the Qt 6.8 version tag instead of exporting the copy. Neither candidate added direct dependencies. Both omit the Qt 6 SDK runpath. The candidates agree on ELF architecture, float ABI, interpreter, dependencies, imports and exports. The Qt 6 generator now uses zlib on both hosts. Check the compressed resource import with the [probe](probe/CMakeLists.txt).
+
+Repeat dependency resolution with the pinned Qt 6 system libraries and Rockchip sysroot described below. For PocketBook softfp, add the 743K3 firmware 6.10.2854 root filesystem libraries, application library links and the corresponding files from the embedded application image. Keep the symlinks intact. These checks resolved the previously missing indirect libraries and all strong imports for each package. All three universal PocketBook packages passed `kobuild-check-inkview 519`.
+
+### Reader instructions and data
+
+To check the address changes, take each final Ninja link command and add `-Wl,--emit-relocs` with a separate output. For Linux objects on Mac, map the container paths to the same inputs and use the native linker. Require an exact match between each relinked and original `.text` before using its relocation records. All twelve matched.
+
+| Reader | Different bytes in data ranges | Changed 32-bit words |
+| --- | ---: | ---: |
+| Kobo Qt 5 | 13080 | 11346 |
+| Kobo Qt 6 | 19073 | 14888 |
+| Kindle hard-float | 15192 | 12226 |
+| Kindle softfp | 19532 | 15045 |
+| PocketBook softfp | 9630 | 8121 |
+| PocketBook hard-float | 14004 | 12498 |
+
+The two Clang builds agreed on function names, sizes, offsets and ARM mapping boundaries. No ARM or Thumb instruction changed. All changed words were `R_ARM_REL32` entries at the same offsets in `.rel.text`. Look up the symbol index in `.symtab`. Each pair named the same symbol and the word difference equaled the difference in symbol addresses modulo 2³². Compare the referenced bytes in `.rodata` using each symbol's value and size. Only 15 references per Kobo reader and 14 per other reader pointed to different bytes. Normalizing the compilation timestamps and the 16-digit libunibreak dependency cache keys made those bytes identical. These checks cover affected literals, not all read-only data or GCC output. All six Kobo builds yielded the same 51 notice payloads after decompression and sorting by SHA-256.
+
+### Runtime evidence for build 2258
+
+Repeat the Type Tester protocols below on fresh storage. Compare the four turns, close, restart the system and compare the reopened page and database checkpoint. All six Kobo runs reproduced the build 2246 page hash, position, 2% and firmware-specific writeback locations. All three Paperwhite 5 runs selected hard-float and reproduced the 4% result. Both Kindle ABIs passed the 26-ELF package check and userspace reading and checkpoint tests for all three packages.
+
+The three 743K3 runs used clones of the same FAT32 volume with setup untouched. All selected softfp and reproduced the 6% position. A setup language list showed through on one native capture. A fresh run matched every pinned turn and the restored frame. The earlier overlay occurred with a different build method. Exclude contaminated frames. Returning to the stock interface remains unverified.
+
+For Android use `kobuild prepare android` and the same Android 36 profile below. Both builds passed 27 unit tests, alignment and debug signature checks. The matching Qt kit eliminated the three extra SVG entries and Qt binary differences. Of 102 entries, 98 matched. The manifest and resource dump matched. Disassembly of `classes3.dex` differed only in input filenames. The other differences were the reader and both OpenSSL libraries. SSL code matched. Crypto and reader code differed with the host NDK builds, with matching dynamic interfaces. Both APKs contain AndroidX Work names and the same upstream QtWidgets build path. Only the pinned reader contained checkout and dependency paths. Both APKs matched across four taps and reboot. The restored RGB frame hashed to `365ecfa57966d384beb5ca49d3acef02a27057ed65e292d2383243fa9d19eb03` and the saved position was `/body[1]/DocFragment[3]/body[1]/div[1]/div[1]/h2[1]/span[1]/text()[1].0` at 0%.
+
+### Rebuild with the retained archive
+
+After moving the final install, repeat the seven builds in a fresh output directory with the same prepared Android target kit. All 27 package build directories across the four runs recorded clean `73749b0c` and build 2258. Both adapter suites passed on the Mac with eight guests and on the Linux QEMU user runner with four jobs. The Linux runner check used the same ARM executables inside the pinned ARM64 containers. This checks user mode without claiming a fresh Linux x86-64 host build. All 27 Android unit tests passed again.
+
+| Final native package | SHA-256 |
+| --- | --- |
+| Kobo Qt 5 | `d247d3b4ead58e2ab757087032f943206be528126d010a48259462b982ff31f6` |
+| Kobo Qt 6 | `5ff8e654fa3832d04115cd30cd9ab5fecf214a047206958b9c86092235ecd190` |
+| Kindle universal | `000d23fa0598d2564e24411265a80c898b52f3deddaa6f50b87e915b93190d47` |
+| PocketBook universal | `4f26c20768115dfbaa3171b8db76a6231d64b0ef7906cc02afdf4f1330ce1053` |
+| Android debug | `774d6cf0d9fdc1f9358fa83d3c904982776ac61780d57f5cd2e1f49fd225c5a6` |
+
+All five archives passed integrity checks. Repeat the comparisons against pinned, consolidated and the previously emulated native packages. The pinned and consolidated comparisons had the same counts as before. No ARM or Thumb instructions changed between the two native runs. The relocation check again isolated the differences to build timestamps and dependency keys. All 51 Kobo notice payloads matched. The remaining ZIP differences were installer archives, manifests and Kindle build metadata. The complete system runs used the earlier packages in the matrix above. The final rebuild received static comparisons and application tests only.
+
+Between the two native APKs, only the reader library changed. Decode the AArch64 `ADRP` and `ADD` immediates against the program counter and compare the strings at the resulting addresses. All 51 changed page calculations fed changed additions. Of 13,627 changed additions, 13,626 referred to the same strings shifted by 21 bytes. One referred to the moved compilation timestamp. After removing that timestamp and its terminator from each `.rodata`, the remaining differences were 238 big-endian timestamp fields and 146 relative offsets shifted by 21 bytes. This explains the two Mac builds. It does not prove equal instructions across different NDK host compilers.
+
+### Local adoption and remaining coverage
+
+Use the standalone launcher for local development. Keep Kobalt's existing Docker commands available. In a separate Kobalt change, add explicit native and Docker choices, check the selected family and SDK version before starting, print the mode and stop on failure. Keep the existing pinned CI jobs until the fresh host and package checks pass there. Do not silently retry a failed build with another compiler. Kobalt `develop` advanced to `d8f474c3` during validation. These comparisons cover the fixed build 2258 revision only.
+
+| Target | Evidence and limits |
+| --- | --- |
+| Kobo Qt 5 | Reading, writeback and restart agree under the substitute loader. The SDK glibc 2.19 loader also crashed before a C probe printed its first line in a full ARM guest, before loading any reader. This cannot establish stock loader compatibility. |
+| Kobo Qt 6 | Adapter tests, loading, writeback and restored pages agree. The compressed resource import now agrees between the candidates. |
+| Kindle hard-float | Both the package tests and full Paperwhite 5 system matched. |
+| Kindle softfp | Package and userspace tests matched. The older system profile still needs firmware preparation with `kindletool`. |
+| PocketBook softfp | The static audit and clean 743K3 reading checks passed. Setup overlays and stock interface return limit coverage. |
+| PocketBook hard-float | Dependency and InkView checks passed. No Rockchip system profile was available for selection and restart. |
+| Android ARM64 | The debug APKs agree on packaged Qt, Java behavior tested, resources and reading. This does not cover every native library path or release signing. |
+
+The tests support local development. They do not establish full firmware equivalence or authorize a production switch. No physical devices, hosted publication or Git integration were used.
+
+## Apple Silicon component validation
+
+On 2026-12-23 the Apple M4 Pro (24 GB, Darwin arm64) used eight native jobs, four container jobs and four dependency jobs. Kobuild `8c822bc` differs from `c093e3f` only in native Markdown files. The SDK used version `2.0.0-ci.c093e3f95050e2336f74f2115325295134d62330` and the eight verified inputs from [run 51316007697](https://github.com/nicoverbruggen/kobuild/actions/runs/51316007697). The reader image export from that run is a raw gzip stream with SHA-256 `864c29fa4939f858cc6830d25170c59343fe9c69b82f8b3cf27a9b8b8e99deee`. Use the artifact API directly if the CLI tries to unpack it as a ZIP.
+
+The [Mac archive recipe](../.github/scripts/native-archives.sh) ran from fresh build directories with cached source downloads. Peak process RSS was 1,233,715,200 bytes. All ten installer tests passed. The local `build/kobuild-Darwin-arm64.tar` is 119,013,376 bytes with SHA-256 `981069f006db7e8df7f8edc85263ef8737bfc048e79478dfd7e87b26d637c19b`.
+
+A second installation fetched 53,103,324 component bytes for Kobo, 40,650,732 more for Kindle and 25,200,608 more for PocketBook. Adding Android scripts and repeating the update each fetched zero bytes. The active installation measured 487,150 KiB with `du -Ask`, excluding the download cache, prior selections and external Android tools. After moving the installation, all component checksums, Qt 5 compiler probes and all nine generator version checks passed. All six C++ link probes used both `xt_DSCP.h` and `xt_dscp.h`. The ELF flags were `0x5000200` for Kindle softfp and PocketBook softfp and `0x5000400` for the other four targets.
+
+### Kobalt packages on Apple Silicon
+
+Use Kobalt OSS `cd8f642c5ce034a85173a9f435ca4308d5ee019e`, build 2246, and font table SHA-256 `30a024c0997b1cfc798eca8728199537fc136e6a7cbfcc47388e34c4c9b33642`. The [handoff](HANDOFF.md) describes the build commands. Use the same prepared dependency archives, official configuration, Kobo diagnostics with tests off, Release for Kindle and PocketBook and debug for Android. The pinned references used the digests from `cmake/sdk-image.sh` at that commit and the corresponding CMake presets in separate output directories. Both universal packages used the same Kobalt archive scripts. The consolidated image ID was `sha256:c2aad9c32cde94b5b53e4e4c6fbea289eef8372510aa3c10f5a7f437656af004`. Docker ran the pinned Kobo and Android images on Linux ARM64. Both pinned Kindle and PocketBook variants and the entire consolidated image ran under Linux AMD64 emulation.
+
+The shared checkout advanced during the first pinned PocketBook build. One object expected `vertPageRight(lvRect const&, int)` and the other defined the newer page-reference overload. I discarded both affected PocketBook runs. A clean local copy of the original commit fixed the link. All final build headers report the same clean revision and number. All targets passed a clean application build, a rebuild after touching the generated resource or build information header, and an unchanged build. Machine load varied and only the pinned builds reused compiled dependencies. These results exclude timing comparisons.
+
+Peak memory in MiB for the initial application builds follows. Native values measure maximum process RSS. Docker values measure the entire container cgroup. The two scopes differ.
+
+| Target | Native | Pinned | Consolidated |
+| --- | ---: | ---: | ---: |
+| Kobo Qt 5 | 532 | 2124 | 1398 |
+| Kobo Qt 6 | 629 | 3104 | 1479 |
+| Kindle hard-float | 517 | 2771 | 1643 |
+| Kindle softfp | 515 | 2771 | 1582 |
+| PocketBook softfp | 518 | 2736 | 1425 |
+| PocketBook hard-float | 511 | 2826 | 1412 |
+| Android | 2229 | 5286 | Separate SDK |
+
+All 14 archives passed ZIP integrity checks. SHA-256 values identify the final packages.
+
+| Package | Build | SHA-256 |
+| --- | --- | --- |
+| Kindle | Native | `be9d2f6fb3604375b1140bb0a8ac5e2b3d5ab40c9f87de1de8b632a80df98fc7` |
+| PocketBook | Native | `bf94e52622617e3388b2bc9385cd9a1b0303fe978cb857f6307b86502e45a5bb` |
+| Kobo Qt 5 | Native | `3b490be6ae295ba40a23eaa3e08d1f4fbcbf798a20571b57f31c6affca80b260` |
+| Kobo Qt 6 | Native | `37f2efaf203c9495285234f30c7024738438b9b7ff2fb67f2644a4a6a52a3f34` |
+| Kindle | Pinned | `2bcf347660675113002d6601c1f22efd9303d942fed9d83aed8e876bb0acf5b2` |
+| PocketBook | Pinned | `31f38ee75a541ef3b4fc31e59ab5f56d90a97d91db01226c61801d240dbcaadd` |
+| Kobo Qt 5 | Pinned | `888e783b597285aa36580199034c05fe2a7ed2e08135997e245e09e217f6059b` |
+| Kobo Qt 6 | Pinned | `2a826ffd63ceeef2eb64bbde60606268594084442b167e993d27ee94d9d32da4` |
+| Kindle | Consolidated | `1bbee8f478ed49f66d2a00adda8696c910ee35d53066458da5557a726e90668b` |
+| PocketBook | Consolidated | `89f94685e3c8aba520d7f8e74b66f06972b28740da2827e783af139d613927c2` |
+| Kobo Qt 5 | Consolidated | `802648624912ad1802eb8d4257cc2e79e035948138ed73bad620666da6dea6ec` |
+| Kobo Qt 6 | Consolidated | `f07493c0fee0753af89ce37c993bf9b8448aa2d33522e83088898f46d182f6d6` |
+| Android | Native | `a14272f9ddef83d4c4453fe809ca961b56f88c5d045c05e24a21daa62bc7fabc` |
+| Android | Pinned | `0c3bd57971233488905ec0fb966efd8e215679ef140af500369eb932696cf71f` |
+
+[Package comparison](../tools/compare-packages.py) with the relocated LLVM reader found no missing or extra reader ZIP entries. Each candidate matched 250 of 254 entries against each pinned Kobo build, 291 of 302 for Kindle and 298 of 302 for PocketBook. The two candidates matched 251, 251, 291 and 298 entries respectively. The Kobo bootstrap binaries matched each other. Both candidates omitted the reference readers' build paths.
+
+### Kobo runtime checks
+
+All three packages passed on each emulated Clara BW with 4.46.23852 and 6.1.286258. Use fresh storage for each ZIP, a fixed 09:00 display clock and Trevelyan’s Type Tester KEPUB. Wait for library import and hook initialization. Open the cover and confirm Kobalt logs `reader: reading`. Turn four pages, wait for the prologue and completed pagination, close to My Books and stop the system. Start again with the same storage and reopen the book.
+
+All twelve 1072 × 1448 frames before closing and after restarting had planar BGR SHA-256 `88ceba1e7172485766549e4547c3d2daeb47758fd72dfe524752aa9b4a28cea6`. Every saved position was `/body[1]/DocFragment[3]/body[1]/div[1]/div[1]/p[2]/span[1]/text()[1].167` at 2%. Native writeback was verified at `OEBPS/prologue.xhtml#kobo.5.1` on firmware 4 and the same location with `:167` on firmware 6. Firmware 4 uses a substitute loader in this emulator. This result leaves the old glibc 2.19 loader issue open.
+
+### Build inputs and package differences
+
+The Mac and Linux reader kits use Clang 20.1.8 and Qt generators 5.2.1, 6.5.2 and 6.8.3. The pinned compilers were GCC 11.4.0 for Kobo, GCC 14.4.0 for Kindle and PocketBook softfp, and GCC 15.2.0 for PocketBook hard-float. Docker reported 1,689,416,636 bytes for the consolidated image. The following SHA-256 digests select the pinned `ghcr.io/nicoverbruggen/kobuild` images.
+
+| Target | Digest |
+| --- | --- |
+| qt5 | `27861f48f6fb92e106f2cd0d5b99a1a9d893b9bb95f391fc8940bbb7f6b55317` |
+| qt6 | `0e9ff2d3afe09f963031204e53184bcafeeac5e0a47deb157b192db1438d557c` |
+| android | `d42aac6284da20c197d8ebcd9e17629e6e47842e5d00279523e3abb91cc95d5e` |
+| kindle | `58a7e2d54140e69d58a114d1324fe3a26a74ca57d6f85220a09316bb1d83ac28` |
+| kindle-softfp | `85ede67cbf031cce4d4136686e6cc58da0f18cf1574398a81508fd6097fde3f7` |
+| pocketbook-armhf | `6481a4586bda5e09cef200998d2b6729124b7c3b3617e29471c42392ebee109a` |
+| pocketbook | `ded85e48137d016c1ef0b4eb1249c4ff4abada5ede51af62ba31e1f9e511fa2a` |
+
+For each of the six relocated SDKs, compare the eight pairs of Linux headers whose names differ only in case against the input archives. All 96 files matched byte for byte at their preserved paths. Preprocessing each include with `-E -P -x c++` matched preprocessing the original on standard input after trimming outer whitespace.
+
+All five comparison tool tests passed. Run the package comparison with `--readelf` pointing to the relocated `host/bin/llvm-readelf`, the respective hard-float and softfp SDKs for universal packages, and path probes for `/Users/`, `/work/`, `/dependency-cache/` and `/opt/kobuild/`. Compare pinned to native, pinned to consolidated and native to consolidated for each reader ZIP. Compare Android separately.
+
+Reader permissions, links, installer ownership, assets, launchers and release metadata agreed. The Kobo differences against pinned were the bootstrap, its installer tarball, reader and checksum manifest. Each Kindle ABI changed the reader, device information helper, power bridge, repaint helper and platform plugin. The build JSON also changed. PocketBook changed both readers and platform plugins. The candidate helper and plugin code and read-only data sections matched each other.
+
+The pinned and Clang builds differ in code generation and C++ symbols. The ARM interpreters and float conventions agreed. No named C entry point disappeared and no direct library dependency was added. Some binaries dropped unused math, thread, dynamic loader or Qt Widgets dependencies. Kindle and PocketBook import the versioned Qt tag where GCC used a copy relocation. Both Qt 6 candidates dropped the SDK runpath `/tc/arm-kobo-linux-gnueabihf/qt6/lib`. The two candidates use different Qt 6 resource imports, `qt_resourceFeatureZlib@Qt_6` on Mac and `qt_resourceFeatureZstd@Qt_6` on Linux. Decompressing the generated notice resources gave the same 51 payloads including duplicates across all six Kobo builds. Their order can differ.
+
+For each candidate reader, verify the packaged `.text` against its unstripped ELF. Compare function names, offsets, sizes and ARM mapping symbols. All six pairs had identical function layouts and `$a`, `$t` and `$d` boundaries. In table order below, 16,813, 52,987, 15,575, 14,310, 16,115 and 13,481 bytes differed in `.text`. Every difference fell inside a `$d` data range. No ARM or Thumb instruction byte differed between the two candidates. This check excludes the GCC reference. Read-only data layout, build dates and libunibreak cache keys differed. The check does not prove that every literal refers to equivalent data.
+
+The symbol checks found no unresolved strong imports. Ten indirect Qt 6 dependencies resolved with the image's `/usr/lib/arm-linux-gnueabihf`. Eleven indirect Rockchip dependencies resolved with the pinned sysroot's `usr/lib` and `usr/local/lib` under `/opt/pocketbook-rk/arm-buildroot-linux-gnueabihf/sysroot`. All three PocketBook packages passed `kobuild-check-inkview 519` for both readers and plugins. The softfp SDK check still lacks `libcrypto.so.1.0.0`, `libcurl.so.4`, `libfreetype.so.6`, `libhwconfig.so`, `libicui18n.so.58`, `libicuio.so.58`, `libicuuc.so.58`, `libjpeg.so.8`, `libpng12.so.0`, `libssl.so.1.0.0` and `libtiff.so.5` through InkView in all three builds. This static check remains inconclusive.
+
+### Kindle and PocketBook runtime checks
+
+Use Type Tester with SHA-256 `1050bc7af6a6b19267319c8b56965ca7cbf63abedfa8079ab5c4eacbb6c407ac` for all systems. Keep the KEPUB extension on Kobo and use `TypeTester.epub` elsewhere. Start each run with fresh application data. Compare the four turns against pinned. Check the selected executable through `/proc`, close, sync storage and restart the entire guest. Reopen, capture the restored page and check the SQLite text position. The hashes below use 8-bit RGB.
+
+On Paperwhite 5 firmware 5.19.2, use `--no-opkg`, remount user storage with execution enabled and run `sh /mnt/us/kobalt/launcher/launch.sh --book /mnt/us/documents/TypeTester.epub`. All three ZIPs selected `kobalt/runtime/kindle-armhf/bin/kobalt`. Close through Library and Exit Kobalt. All four turns agreed outside the top 68 rows containing the clock. The fourth and restored frames measured 1236 × 1580 after cropping and hashed to `145501da2d535ad006718198d64411202e628b0219f9198bcb6c972d8b364c0d`. All three saved `/body[1]/DocFragment[4]/body[1]/div[1]/div[1]/h2[1]/span[1]/text()[1].0` at 4%.
+
+All six runs of `cmake/kindle/verify-package.sh --inside` used the packaged ZIP, checksummed 5.19.2 or 5.16.2.1.1 libraries, offscreen plugins and QEMU user mode. Each audited 26 ELFs including interpreter, dependencies, float ABI and the GLIBC 2.20 ceiling. The power bridge, library, book opening, changed page pixels, checkpoint and restored pixels passed on both ABIs. Only the hard-float system profile was available. Preparing another firmware requires the missing `kindletool`.
+
+On InkPad Color 3 (743K3) firmware 6.10.2854, transfer the extracted ZIP contents to fresh FAT32 storage. From the serial console as `sreader`, run `sh /mnt/ext1/applications/kobalt.app /mnt/ext1/TypeTester.epub`. All three selected the softfp `applications/kobalt/bin/kobalt`. Back saves and backgrounds the book. Sync and terminate the process with SIGTERM after the checkpoint. Exclude the top 80 rows. All four turns agreed in the clean comparisons. The fourth and restored frames measured 1404 × 1792 and hashed to `a7203f7aaf637502a517b1df3ea79d351d45f5209bb332e2076dcdb42f969f43`. All saved the Kindle text position at 6%.
+
+Resetting only the PocketBook application retained progress, so I discarded that run. Setup text remained visible in one consolidated capture. Fresh candidate runs matched pinned. The pinned run selected English and skipped Wi-Fi. The candidate runs left setup untouched. No run accepted the firmware terms. Return to the stock interface remains unverified. The available system models use Allwinner or i.MX. There was no Rockchip profile to exercise hard-float selection.
+
+### Android debug builds
+
+Both builds used Qt 6.11.3 and NDK 27.2.12479018. CMake reported Clang 18.0.3 on Mac and 18.0.0 in Docker. Both passed Java checks, 27 unit tests, `zipalign -c -P 16 4` and v2 debug signature verification.
+
+The APKs shared 93 identical entries. The Mac SDK includes Qt SVG and the image lacks it. Native packaging added Qt6Svg, the SVG image plugin and the SVG icon plugin. The manifest matched. The resource table added the Qt6Svg load item. Disassembly of `classes3.dex` matched after excluding file names. Synthetic lambda metadata differed. The other seven changed entries were QtCore, QtGui, QtWidgets, the SQLite plugin, OpenSSL's two libraries and the reader. QtCore, QtGui and QtWidgets matched their respective SDK files. Build IDs differed. Widgets and SSL had identical `.text`, while the other five had different code. The different SDK binaries and SVG behavior still need compatibility evidence. The DEX path hits included the AndroidX Work namespace. Both prebuilt QtWidgets files contained `/Users/qt/work/`. Only the pinned reader contained `/work/` and `/dependency-cache/` source paths.
+
+Install each APK separately on a headless Android 36 default ARM64 emulator at 720 × 1280 and density 300. Open the EPUB through a media content URI with ACTION_VIEW. Turn four pages, close with Back, force-stop and read SQLite. Reboot with ADB, reopen from the library and close again. Both saved `/body[1]/DocFragment[3]/body[1]/div[1]/div[1]/p[1]/span[4]/text()[1].128` at 1%. All four pre-reboot and restored RGB frames hashed to `8f0697de57e77d6357019f53196545a60f15c703482c2a4806719f3be551106c`.
+
+### Kobo adapter tests and verdict
+
+Configure separate tests with `KOBALT_BUILD_TESTS=ON`, `KOBALT_QEMU=/usr/bin/qemu-arm` and build `kobo-tests`. Both 2.0 kits failed default configuration at `cmake/targets/kobo.cmake:230` because they lack the imported SQLite driver target. For tests only, use `CMAKE_PROJECT_INCLUDE` to declare the missing `Qt5::QSQLiteDriverPlugin` or `Qt6::QSQLiteDriverPlugin` as an imported module with its location set to the pinned plugin. Use the pinned CTest commands for each Qt version with the executable and module paths redirected to each build. This runs the same QEMU, Linux loader, Qt libraries, SQLite and offscreen plugins in the pinned container.
+
+Initially both Mac builds failed `pewter.library-tab` and `model.custom-pins`. The binaries embedded absolute Mac paths to the staged assets and cat SVG. Mount the build's `assets` and source `tests/fixtures` at those same absolute paths read-only. Without recompilation the Mac tests then passed. Each method passed 16 of 16 Qt 5 and 14 of 14 Qt 6 checks. The unmodified SDK test configuration remains a gap.
+
+| Target | Result for both candidates against pinned |
+| --- | --- |
+| Kobo Qt 5 | Reading and restart matched. Firmware 4 loader coverage and default test configuration remain open. |
+| Kobo Qt 6 | Reading and restart matched. The compressed notice contents matched. Default test configuration remains open. |
+| Kindle hard-float | Launcher selection, userspace checks, reading and restart matched on Paperwhite 5. |
+| Kindle softfp | Userspace checks matched. Full system selection and restart remain untested. |
+| PocketBook softfp | Reading and restart matched after clean setup. Indirect library audit, setup artifacts and stock interface return remain open. |
+| PocketBook hard-float | Static checks passed with the full SDK. Runtime selection, reading and restart need a Rockchip profile. |
+| Android ARM64 | Native and pinned debug reading and restart matched. SDK library differences, extra SVG support and embedded paths remain open. |
+
+**Hold integration.** The tested reading workflows agree. These results do not establish full package equivalence. Resolve the open runtime and SDK differences above and verify the remaining reader data differences before accepting all targets. This comparison covers build 2246 only. The shared Kobalt branch moved during validation.
+
 ## Linux AMD64 validation
 
 The Linux comparison uses Kobalt OSS `develop` at `76f63e8b`, build 2217, for both the candidate and the pinned image. The Mac measurements below used a different Kobalt revision. Do not compare their timings as a host benchmark.
