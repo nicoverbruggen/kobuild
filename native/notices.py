@@ -46,6 +46,19 @@ def image_texts(engine, target, image):
         return {m.name: tar.extractfile(m).read() for m in tar if m.isfile()}
 
 
+def check_host_sources(files, recipe):
+    # Match the filename and digest from the same source_tree invocation.
+    pins = {}
+    for line in recipe.replace('\\\n', ' ').splitlines():
+        if line.lstrip().startswith('source_tree '):
+            _, name, _, url, digest = line.split()
+            pins[name] = (url.rsplit('/', 1)[1], digest)
+    for name in ('llvm', 'tar', 'qt'):
+        filename, digest = pins[name]
+        if digest not in files or files[digest].name != 'source-' + filename:
+            raise ValueError(f'Unexpected or missing host source: {filename}')
+
+
 def sources(assets):
     files = {sha(p): p for p in assets.glob('source-*')}
     for name in ('kindle/manifest.json', 'kindle/gcc-runtime-sources.json',
@@ -55,10 +68,7 @@ def sources(assets):
             if record.get('kind') != 'compiler' and record['sha256'] not in files:
                 raise ValueError(f'Missing source for {record["url"]}')
     recipe = (ROOT / 'nickel-qt5/native/prepare.sh').read_text()
-    for prefix in ('llvm-project-', 'tar-', 'qtbase-opensource-'):
-        path, = assets.glob('source-' + prefix + '*')
-        if sha(path) not in recipe:
-            raise ValueError(f'Unexpected host source: {path.name}')
+    check_host_sources(files, recipe)
     return files
 
 

@@ -77,6 +77,15 @@ class ReleaseTest(unittest.TestCase):
                 if info.name != 'kobuild':
                     self.assertEqual(info.mode, 0o644)
 
+    def test_host_sources_must_match_their_own_pins(self):
+        names = ('qt', 'tar', 'llvm')
+        recipe = ''.join(f'source_tree {n} local https://example.invalid/{n}.xz hash-{n}\n' for n in names)
+        files = {f'hash-{n}': Path(f'source-{n}.xz') for n in names}
+        notices.check_host_sources(files, recipe)
+        files['hash-tar'] = files.pop('hash-qt')
+        with self.assertRaisesRegex(ValueError, 'host source'):
+            notices.check_host_sources(files, recipe)
+
     def test_notice_supplement(self):
         path = self.root / 'SDK-NOTICES.txt'
         with self.assertRaises(ValueError):
