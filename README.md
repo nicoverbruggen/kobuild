@@ -41,7 +41,7 @@ docker run --rm -v "$PWD:/work" -w /work localhost/kobuild:nickel-qt6 \
     sh -c 'cmake -S . -B build/nickel-qt6 -G Ninja && cmake --build build/nickel-qt6 --parallel 2'
 ```
 
-## Experimental 2.0 components
+## Kobuild 2.0 native SDKs
 
 Choose the archive for the machine that runs the build. Linux x86-64, Linux ARM64 and Apple Silicon archives target the same readers. Kobalt's existing build commands still use their pinned images. Use `kobuild` directly from Kobalt OSS for local builds without Docker. The build host does not need a Kobuild checkout. Creating a new SDK release still requires the pinned images on the input producer.
 
@@ -118,11 +118,21 @@ Both built-in runners use the pinned Linux cross loader and offscreen Qt plugin.
 
 Use `python3 tools/compare-packages.py reference.zip candidate.zip --readelf "$KOBUILD_HOME/current/host/bin/llvm-readelf" --report build/comparison.json` in Kobuild. Add `--hard-sdk` and `--softfp-sdk` with the installed target directories to check dependencies. Pass `--arm-text MEMBER REFERENCE_ELF CANDIDATE_ELF` for each reader to compare ARM, Thumb and data ranges. Supply the ZIP member name and the two matching unstripped files. The checker verifies each code section against its packaged copy. It reports changed byte counts only for matching mapping boundaries. A nonzero result requires review. Matching instructions alone cannot establish equal runtime behavior.
 
+#### Validate a reader release
+
+Use the pinned SDK images as the reference. Build the same Kobalt revision with the same build number, dependency versions, flags, font table and configuration in three separate build directories. Compare each native and container package with the reference and with each other. Record the SDK and image digests, host architecture, tool versions and package checksums. Identify emulated builds.
+
+- Verify each ZIP and its extracted paths, permissions, ownership, links, metadata and assets. Check for host paths, host binaries and missing runtime files.
+- Check the ELF architecture, float ABI, interpreter, library search paths, dependencies and exported symbols. Verify that the target runtime supplies the imported symbols and versions. For Kobo, check the bootstrap, hook entry points and reader separately. For Kindle and PocketBook, check both readers and all bundled libraries in each universal ZIP.
+- Run the packaged builds with identical profiles. Confirm the selected runtime, open the same book, compare rendered pages, turn pages and check the saved text position after a system restart. Record the firmware and loader used. A failure shared with the reference is inconclusive.
+
+A substitute loader cannot verify the stock Kobo Qt 5 loader. Kindle soft-float userspace tests and PocketBook hard-float link checks do not cover a full firmware restart. Report missing coverage per target. Investigate differences in code, data and packaging before accepting a release. Unexplained differences that could affect loading, linking or behavior block acceptance.
+
 ### Native CI artifacts
 
 [Build native SDKs](.github/workflows/native.yml) runs on pushes to `develop` that change the native recipes, workflow or notices. Manual runs become available when the workflow is on the default branch. Branch and manual builds have read-only repository permissions and create temporary Actions artifacts. See [Version 2 releases](#version-2-releases) for tag builds.
 
-Linux reads the six pinned images in [input.sh](native/input.sh) and saves the target files, Kobo test runtimes and Qt 6 sources in `reader-inputs` for one day. All three host jobs check those files and build LLVM and the Qt generators natively. Neither host job needs a container engine. Each job tests a fresh installation from its tar file. Each Linux runner builds a reader image from its matching tar and checks the installed manifest and component checksums offline.
+Linux reads the six pinned images in [input.sh](native/input.sh) and saves the target files, Kobo test runtimes and Qt 6 sources in `reader-inputs` for one day. All three host jobs check those files and build LLVM and the Qt generators natively. None of the host jobs needs a container engine. Each job tests a fresh installation from its tar file. Each Linux runner builds a reader image from its matching tar and checks the installed manifest and component checksums offline.
 
 | Actions artifact | Use |
 | --- | --- |
@@ -182,7 +192,7 @@ podman run --rm --network=none --userns=keep-id \
 
 These recipes are for SDK maintainers. If you have a host tar, start with [Install and build](#install-and-build).
 
-### Experimental standalone Qt 5 SDK
+### Standalone Qt 5 SDK
 
 The recipe targets Apple Silicon macOS, Linux x86-64 and Linux ARM64. Use a native C++17 compiler and development headers, CMake 3.22 or later, Ninja, Python 3 for LLVM, Make, zlib development files, curl and tar with xz support. Docker or Podman supplies the target files once. Use a separate build directory per host and source revision. Choose a destination that does not exist yet.
 
@@ -205,7 +215,7 @@ After changes to fonts or font inspection code, regenerate the table. To prepare
 
 ### Native Kobo Qt 6, Kindle and PocketBook builds
 
-These experimental SDKs share the ARM compiler from the standalone Qt 5 SDK above. The Mac build uses Apple Silicon and the Xcode command line tools. The pinned Kindle and PocketBook images only run on Linux AMD64, so Docker on Apple Silicon needs AMD64 support for extraction. Once prepared, the tools run directly on the host.
+These SDKs share the ARM compiler from the standalone Qt 5 SDK above. The Mac build uses Apple Silicon and the Xcode command line tools. The pinned Kindle and PocketBook images only run on Linux AMD64, so Docker on Apple Silicon needs AMD64 support for extraction. Once prepared, the tools run directly on the host.
 
 From kobuild, set `SDK` as above and prepare the targets you need. Use a fresh install directory when changing the recipe. Keep the Qt source and build cache separate from the installed SDKs. Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit compiler jobs.
 
@@ -248,7 +258,7 @@ An explicit `QT_ANDROID_ARM64_PATH` takes precedence. Unset it to use the prepar
 
 The [native workflow](.github/workflows/native.yml) builds all three host archives and both reader images for a version tag such as `v2.0.0-rc.1` or `v2.0.0`. The tag supplies the SDK version. These builds do not publish by default. Keep `KOBUILD_RELEASE_TAG` unset for test builds.
 
-Before approving a release, compare native and container packages against the pinned SDKs at the same application revision. Check the target ABI, runtime dependencies, file permissions and package contents. Resolve unexplained differences. Review [NOTICE](NOTICE) and verify redistribution rights and corresponding sources for every component. The checksums only verify the files supplied.
+Before approving a release, [validate the reader packages](#validate-a-reader-release). For Android, compare the manifest, Java bytecode, resources and ARM64 libraries. Verify alignment and signing for the intended build type. Review [NOTICE](NOTICE) and verify redistribution rights and corresponding sources for every component. The checksums only verify the files supplied.
 
 1. Set the repository variable `KOBUILD_SOURCE_BUNDLES` to the reviewed sources. Use one line per file with a lowercase SHA-256, a space and a public HTTPS archive URL. Use distinct filenames ending in `.tar.gz`, `.tar.xz`, `.tar.bz2`, `.tar.zst` or `.zip`. Keep each archive under 2 GiB.
 2. Set the repository variable `KOBUILD_RELEASE_TAG` to the exact approved tag before pushing that tag. Only a matching tag push can run the publication job. Clear the variable after the run. A manual dispatch does not publish.
@@ -273,7 +283,11 @@ python3 -B native/test-release.py
 bash .github/scripts/test-native-release.sh
 ```
 
-A `develop` build tests the real host kits and the reader image. The `publish` job stays skipped. If macOS cannot acquire a runner, retry just `macos-archives` while the one-day `reader-inputs` artifact is available. If it has expired, run the full workflow again.
+To test a tag without publishing a release, keep `KOBUILD_RELEASE_TAG` unset. The workflow still uploads downloadable Actions artifacts, including the intermediate SDK inputs. Review their contents before pushing.
+
+Test the downloaded host tar in a fresh installation. Install Kobo first, then add Kindle and PocketBook. Repeat `kobuild update` and check that it fetches zero component bytes. Move the installation, update `KOBUILD_HOME` and run `bash .github/scripts/native-probes.sh` from the matching Kobuild checkout. This verifies component checksums, all three sets of Qt generators, eight case-sensitive Netfilter header pairs and the float ABI for each of the six targets.
+
+A `develop` build tests the real host kits and both reader images. The `publish` job stays skipped. If macOS cannot acquire a runner, retry just `macos-archives` while the one-day `reader-inputs` artifact is available. If it has expired, run the full workflow again.
 
 #### Check a partial release
 
