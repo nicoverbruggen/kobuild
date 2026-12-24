@@ -1,5 +1,63 @@
 # Native device builds
 
+## ARM64 reader image and local downloads, 2026-12-24
+
+These measurements use the working tree based on Kobuild `5e6001aa5761af32d4e5d2d9057a96454a835020`. They cover the six reader targets. The earlier device and Android results below still refer to their original builds.
+
+### Local artifacts
+
+Version `2.0.0-dev.arm2260` is a local development build. Verify the files with `shasum -a 256 -c SHA256SUMS` in the output directory before use. The three tars include the launcher and installer. The two compressed Docker exports use local tags `localhost/kobuild:bench-arm2260` and `localhost/kobuild:bench-amd2260`. Use `docker load -i FILE` to restore one.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| kobuild-Darwin-arm64.tar | 135647232 | `9f2c117105a5808d5677fa6bf4f6cb701bce4f2cbe3af28aca9f0871b444879f` |
+| kobuild-Linux-aarch64.tar | 138086400 | `089cb81937a7fd2475ad6eb352c98bd9d8995edd53ff3475b5e5625afc472601` |
+| kobuild-Linux-x86_64.tar | 142049280 | `0c28c38e9ed18b81846331c86988f08060e65633bc8949dc2d1c825aea5e016a` |
+| kobuild-readers-arm64.tar.gz | 274812154 | `eb134fc1f1a83778b6e20249af6942152124297376db731b6c6217dc2bcec46f` |
+| kobuild-readers.tar.gz | 278962003 | `6d003bfcb7038874ae475ebd9899dfdea4a413790d9adb8cf4ffe495002d2841` |
+
+The ARM64 Linux build used the ten pinned inputs and `.github/scripts/native-archives.sh` in Docker Desktop on Apple Silicon. The Mac build reused verified host components. The AMD64 build reused LLVM and Qt tools from Actions run `51316007697` (input tar SHA-256 `d04ee47f7eddbfbdb08cdb011f7654f36805a9ed71bbbbd89f34cd33790b38cf`) with the Qt 6 `rcc` wrappers and current reader components. For release builds, use the [native workflow](../.github/workflows/native.yml) to rebuild all three from the same revision.
+
+All 69 local checksums passed. Both image exports passed gzip verification and loaded with the expected architecture. Test each Linux tar in an offline container without a Docker client or socket. Install Kobo first, add Kindle and PocketBook, move the installation, change `KOBUILD_HOME` and update. Both updates fetched zero component bytes. All nine Qt tool versions and six ARM link probes passed after relocation. The Mac installation also passed selective installation, relocation and a zero-byte update. Only macOS ran directly on a physical host. The AMD64 Linux tests used emulation.
+
+### Build times on the M4 Pro Mac mini
+
+Use a clean source export of Kobalt OSS `d8f474c3a9db2e740184ab5c8e33e58533cbb2ce`, build 2260. Use the same update configuration and generated font table (SHA-256 `f89b10e244ca102ac45fb99f8604a8c5c19f2c76e3734b7725636871987ba487`). Use eight native jobs or four container jobs and four dependency jobs. Warm the dependency cache for each SDK before timing. Use separate build roots. Run `kobuild build TARGET` for each target, then `kobuild archive kindle` and `kobuild archive pocketbook` after both ABIs are ready. Time the entire command including startup and validation.
+
+Each cell gives seconds for one clean application build, the median of three single-object rebuilds and the median of three unchanged runs. Remove only `src/platform/CMakeFiles/kobalt_platform.dir/posix/diagnostics.cpp.o` before each rebuild. Totals include each universal archive once and use the median of the sums for warm runs. The pinned results and the earlier v2 AMD64 results are from the preceding benchmark on this Mac with the same application inputs. The pinned Kobo images ran on ARM64. The pinned Kindle and PocketBook images used AMD64 emulation.
+
+| Target | Pinned Docker | Earlier v2 AMD64 | Updated v2 AMD64 | Updated v2 ARM64 | Native Mac |
+| --- | --- | --- | --- | --- | --- |
+| Kobo Qt 5 | 119.49 / 6.83 / 1.42 | 341.17 / 11.63 / 5.84 | 333.17 / 10.99 / 5.26 | 103.37 / 4.87 / 1.65 | 44.51 / 5.18 / 2.05 |
+| Kobo Qt 6 | 186.05 / 8.70 / 1.48 | 545.08 / 13.26 / 5.46 | 522.82 / 12.34 / 4.74 | 181.61 / 5.62 / 1.67 | 72.91 / 5.74 / 2.08 |
+| Kindle softfp | 339.37 / 6.51 / 3.01 | 500.81 / 20.65 / 15.71 | 462.53 / 8.51 / 4.06 | 157.60 / 2.89 / 1.47 | 64.33 / 2.78 / 1.75 |
+| Kindle hard-float | 335.36 / 6.42 / 2.97 | 486.21 / 20.11 / 15.16 | 463.00 / 8.64 / 4.07 | 157.67 / 2.90 / 1.46 | 65.28 / 2.96 / 1.79 |
+| PocketBook hard-float | 313.00 / 7.14 / 4.17 | 483.44 / 16.21 / 11.57 | 470.90 / 15.96 / 11.46 | 158.81 / 3.04 / 1.61 | 64.04 / 3.39 / 2.34 |
+| PocketBook softfp | 333.76 / 7.51 / 4.30 | 483.43 / 17.49 / 12.98 | 471.03 / 17.33 / 12.91 | 157.31 / 3.05 / 1.64 | 62.95 / 3.49 / 2.45 |
+| Kindle including ZIP | 679.81 / 17.85 / 10.95 | 992.58 / 46.42 / 36.14 | 931.05 / 22.52 / 13.45 | 320.14 / 10.43 / 7.53 | 134.72 / 10.64 / 8.47 |
+| PocketBook including ZIP | 652.14 / 20.03 / 13.87 | 971.85 / 38.53 / 29.38 | 946.87 / 38.10 / 29.19 | 321.31 / 11.19 / 8.31 | 131.63 / 11.51 / 9.41 |
+| All four ZIPs | 1637.49 / 53.27 / 27.76 | 2850.68 / 109.98 / 76.77 | 2733.92 / 83.94 / 52.65 | 926.42 / 32.11 / 19.18 | 383.77 / 33.05 / 21.99 |
+
+All 168 timed commands passed. Each edited run recompiled the selected object. Each unchanged run compiled zero C++ objects. The clean Mac run took 23% of the pinned time and 41% of the ARM64 Docker time. ARM64 Docker was slightly quicker for warm builds. The Kobo unchanged checks still cost about 0.2 seconds more in ARM64 Docker than in the pinned images. Small differences from one machine do not predict hosted runner performance.
+
+To isolate validation cost, run the old and new `native/check-kindle.sh` alternately three times in each container against the same softfp runtime. The median fell from 11.290 to 0.316 seconds on emulated AMD64 and from 0.198 to 0.017 seconds on ARM64. The Kindle check batches the headers, symbol versions and dynamic sections and validates every file. Kobo combines queries per binary. PocketBook still uses the application's own checks.
+
+### Package checks and the PocketBook fix
+
+The timings precede one packaging fix. macOS CMake installed the two PocketBook platform plugins as `0755`. Both pinned PocketBook images set `CMAKE_INSTALL_SO_NO_EXE=1`. Set this option explicitly for both PocketBook targets. Only `bin/build.sh` changed in the three SDK payloads. Updating the Mac installation fetched 10,604 bytes, then zero on repeat. Both Linux images were rebuilt and checked against their respective manifests.
+
+Repeat both PocketBook builds and the universal archive on all three hosts. Use a fresh build directory when changing SDKs. Reusing the ARM64 Docker build tree failed because CMake still referred to the previous image's absolute compiler path. A fresh tree passed. For the AMD64 recheck, relocate the new SDK to the previous compiler path to reuse objects. Both plugins now have mode `0644` in all three ZIPs.
+
+Compare the four ZIPs from each pair of v2 builds with `tools/compare-packages.py`, the installed `llvm-readelf` and `--arm-text` for each main reader. All 12 ZIP integrity tests passed. Each pair matched entry sets, file permissions, float ABIs, interpreters, direct dependencies, imports and exports. The two Kobo bootstraps matched. The Kindle helpers and platform plugins and the PocketBook plugins differed only in the ELF `.comment` section. The Kobo manifests and Kindle build records reflected the changed file hashes.
+
+Repeat the [relocation check](#reader-instructions-and-data) below for all 18 reader binaries. Each relink reproduced its original `.text`. All six targets had matching function layouts and zero changed ARM, Thumb or unmapped bytes in all three pairings. Each changed word in `.text` had a matching `R_ARM_REL32` relocation and the expected address delta. The referenced bytes agreed after normalizing build timestamps and the 16-digit dependency cache keys. Changed words in `.data` and `.data.rel.ro` pointed at matching zero-terminated strings. Compare the normalized `.rodata` as a multiset of zero-delimited byte sequences. For Qt 5 first locate the three generated `qrc_notices.cpp` arrays in each binary. Decode the resource tree and decompress the files. All 51 paths and content hashes agreed. Excluding those arrays, the normalized multisets agreed for all targets. This comparison checks the observed differences. It cannot certify firmware behavior.
+
+### Release decision
+
+Local builds passed for Kobo Qt 5 and 6, Kindle hard-float and softfp, and PocketBook hard-float and softfp. Prefer the Mac SDK for clean builds on Apple Silicon. Use the ARM64 reader image for a Docker fallback there. The 14 installer and runtime tests, seven comparison tests and offline release simulation passed. The release simulation rejected a wrong image architecture and a mismatched ARM64 image manifest.
+
+Before publishing, rebuild the three archives and two images on their matching runners. Repeat the pinned package and runtime checks for the release revision. This run reused earlier pinned timings and did not repeat the emulator or Android matrix. Compare a native SDK install and a matching Docker image on each Linux runner type with the same job count, dependency cache state and checkout. Measure setup and build time separately. GitHub-hosted timings, registry publication and installation from public URLs remain untested. Follow [Version 2 releases](../README.md#version-2-releases) for the corresponding source review, release gate and tag checks. Kobalt's build selection remains unchanged.
+
 ## Docker-free local builds on Apple Silicon
 
 On 2026-12-23, use the working tree based on Kobuild `8c822bc203936ad82336563068048f7e8069288f`. The results below supersede the build 2246 findings for local use. All builds used an isolated clean Kobalt OSS checkout at `73749b0cf47f4574fb9885bb7d0d41c1fb5f40c0`, build 2258, official update configuration, the same dependency inputs and the same bundled font table (SHA-256 `f89b10e244ca102ac45fb99f8604a8c5c19f2c76e3734b7725636871987ba487`). No changes to Kobalt were needed. The M4 Pro used eight native jobs and four dependency or container jobs. Ignore build speed comparisons because host load varied.
