@@ -13,7 +13,7 @@ case "${1:-}" in
         done ;;
 esac
 driver=clang
-extra=()
+includes=(-isystem "$arm/lib/clang/20/include" -isystem "$root/usr/include")
 if [[ ${KOBUILD_KOBO:-0} == 1 ]]; then
     # Apply the Clang exceptions from the Kobo syntax check after -Wall.
     case $0 in
@@ -26,7 +26,7 @@ if [[ ${KOBUILD_KOBO:-0} == 1 ]]; then
 fi
 if [[ $0 == *++ ]]; then
     driver=clang++
-    extra=(-isystem "$target/cxx" -isystem "$target/cxx/$triple" -isystem "$target/cxx/backward")
+    includes=(-isystem "$target/cxx" -isystem "$target/cxx/$triple" -isystem "$target/cxx/backward" "${includes[@]}")
 fi
 # Match the pinned Ubuntu cross compiler's defaults on Kobo only.
 if [[ $triple == arm-linux-gnueabihf ]]; then
@@ -41,7 +41,7 @@ overlay=$root/usr/include/netfilter.yaml
 if [[ -f $overlay ]]; then set -- -ivfsoverlay "$overlay" "$@"; fi
 exec "$arm/bin/$driver" --target="$arch" -march=armv7-a -mthumb -mfpu=neon -mfloat-abi="$abi" \
     --sysroot="$root" -nostdinc --start-no-unused-arguments \
-    "${extra[@]}" -isystem "$arm/lib/clang/20/include" -isystem "$root/usr/include" \
+    "${includes[@]}" \
     -B"$target/gcc/" -B"$root/usr/lib/" -L"$target/gcc" \
     -L"$root/lib" -L"$root/usr/lib" -L"$root/usr/local/lib" \
     -L"$target/runtime/lib" --ld-path="$arm/bin/ld.lld" \

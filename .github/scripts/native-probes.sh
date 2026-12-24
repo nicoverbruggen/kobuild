@@ -17,7 +17,12 @@ done
 export KOBUILD_ARM_SDK="$PWD/host"
 for target in qt5 qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
     driver="$target/bin/c++"
-    if [[ $target == qt5 ]]; then driver=qt5/bin/kobo-c++; fi
+    if [[ $target == qt5 ]]; then
+        driver=qt5/bin/kobo-c++
+    else
+        # Exercise the C driver with the system Bash, including macOS 3.2.
+        echo '#include <stddef.h>' | /bin/bash "$target/bin/cc" -O2 -x c -fsyntax-only -
+    fi
     case "$target" in kindle-softfp|pocketbook) abi=0x5000200 ;; *) abi=0x5000400 ;; esac
     echo "Checking all eight Netfilter header pairs and linking $target"
     # The TTL and HL pairs share include guards, so compile each spelling separately.
