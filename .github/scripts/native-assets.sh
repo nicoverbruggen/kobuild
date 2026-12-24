@@ -25,14 +25,23 @@ done <<< "${KOBUILD_SOURCE_BUNDLES:?Provide the reviewed corresponding source bu
 test "$count" -gt 0
 (cd "$out" && sha256sum * > SHA256SUMS)
 
-docker load --input build/kobuild-readers.tar.gz
 linux=$(sha256sum "$out/Linux-x86_64-manifest.json" | cut -d' ' -f1)
+arm=$(sha256sum "$out/Linux-aarch64-manifest.json" | cut -d' ' -f1)
 mac=$(sha256sum "$out/Darwin-arm64-manifest.json" | cut -d' ' -f1)
-docker run --rm --pull=never --network none "localhost/kobuild:readers-$GITHUB_SHA" bash -euc '
-    cd "$KOBUILD_HOME/current"
-    echo "$1  manifest.json" | sha256sum -c -
-    test "$(cat version)" = "$2"
-' bash "$linux" "$version"
+# Inspect both images without running foreign binaries on the release host.
+for arch in amd64 arm64; do
+    suffix= pin=$linux
+    if [[ $arch == arm64 ]]; then suffix=-arm64; pin=$arm; fi
+    docker load --input "build/kobuild-readers$suffix.tar.gz"
+    image=localhost/kobuild:readers-$GITHUB_SHA$suffix
+    test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$arch"
+    cid=$(docker create --platform "linux/$arch" "$image")
+    trap 'docker rm "$cid" >/dev/null' EXIT
+    docker cp "$cid:/opt/kobuild/current/manifest.json" build/image-manifest.json
+    echo "$pin  build/image-manifest.json" | sha256sum -c -
+    docker rm "$cid" >/dev/null
+    trap - EXIT
+done
 
 cat > build/release-notes.md <<EOF
 Download the tar for your host and verify it against \`SHA256SUMS\`. The [installation instructions](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md#install-and-build) also cover selective downloads. Use \`https://github.com/$GITHUB_REPOSITORY/releases/download/v$version\` for \`KOBUILD_RELEASE\` and the matching SHA-256 below for \`KOBUILD_MANIFEST_SHA256\`.
@@ -40,7 +49,8 @@ Download the tar for your host and verify it against \`SHA256SUMS\`. The [instal
 | Host | Manifest SHA-256 |
 | --- | --- |
 | Linux x86-64 | \`$linux\` |
+| Linux ARM64 | \`$arm\` |
 | macOS ARM64 | \`$mac\` |
 
-Container images are available at \`ghcr.io/${GITHUB_REPOSITORY,,}\` with tags \`readers-v$version\` (Linux AMD64), \`android-v$version\` and \`linux-v$version\` (Linux AMD64 and ARM64).
+Container images are available at \`ghcr.io/${GITHUB_REPOSITORY,,}\` with tags \`readers-v$version\`, \`android-v$version\` and \`linux-v$version\` (Linux AMD64 and ARM64).
 EOF

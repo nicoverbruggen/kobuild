@@ -14,7 +14,7 @@ Kobalt integration remains separate. Keep the existing Kobalt build commands. In
 
 | Component | Contents |
 | --- | --- |
-| Host tools | Native ARM cross-compiler, linker, binary tools and packaging tools for macOS ARM64 or Linux AMD64 |
+| Host tools | Native ARM cross-compiler, linker, binary tools and packaging tools for macOS ARM64, Linux AMD64 or Linux ARM64 |
 | Qt generators | Host builds of `moc`, `rcc` and `uic` matching Qt 5.2.1, 6.5.2 or 6.8.3 |
 | Kobo | Separate Qt 5 and Qt 6 target headers, libraries, startup files and toolchains |
 | Kindle and PocketBook | Separate softfp and armhf targets for each family, with matching runtimes and universal ZIP packaging |
@@ -24,7 +24,7 @@ Use GitHub Releases for versioned native archives, checksums, notices and matchi
 
 Use a versioned manifest to map each host and target to its required components, revisions, sizes and SHA-256 digests. Share identical files across targets. Include the host, ABI and component identities in compiled dependency cache keys. Verify downloads before installation and preserve the last working version if an update fails.
 
-The [version 2 workflow](../README.md#version-2-releases) builds one Linux AMD64 reader image from the tested Linux tar. Linux ARM64 remains a separate goal. Build that image from the same target archives and matching Linux ARM64 host tools. Keep platform coverage explicit. Verify each supported combination on its own architecture before advertising it. Preserve the existing Docker entry points, pinned 0.x images and Linux desktop workflow.
+The [version 2 workflow](../README.md#version-2-releases) builds Linux AMD64 and ARM64 reader images from the same target inputs and matching native host archives. Keep platform coverage explicit. Verify each supported combination on its own architecture before advertising it. Preserve the existing Docker entry points, pinned 0.x images and Linux desktop workflow.
 
 ## Size targets
 

@@ -46,10 +46,20 @@ jobs:
 
   linux-archives:
     needs: inputs
-    runs-on: ubuntu-24.04
+    strategy: &linux-hosts
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: Linux-x86_64
+            suffix: ''
+          - runner: ubuntu-24.04-arm
+            platform: Linux-aarch64
+            suffix: '-arm64'
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     env:
-      NATIVE_PLATFORM: Linux-x86_64
+      NATIVE_PLATFORM: ${{ matrix.platform }}
       CMAKE_BUILD_PARALLEL_LEVEL: 3
     steps: &archive-steps
       - uses: actions/checkout@v6
@@ -84,20 +94,21 @@ jobs:
 
   readers:
     needs: linux-archives
-    runs-on: ubuntu-24.04
+    strategy: *linux-hosts
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
-          name: kobuild-Linux-x86_64.tar
+          name: kobuild-${{ matrix.platform }}.tar
           skip-decompress: true
           path: build
       - name: Build and verify the image from the Linux artifact
         run: bash .github/scripts/native-image.sh
       - uses: actions/upload-artifact@v7
         with:
-          path: build/kobuild-readers.tar.gz
+          path: build/kobuild-readers${{ matrix.suffix }}.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: 7

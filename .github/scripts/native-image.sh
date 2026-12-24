@@ -4,10 +4,16 @@ set -euo pipefail
 source tools/engine.sh
 engine=$(container_engine)
 version=$(bash .github/scripts/native-version.sh)
-image=localhost/kobuild:readers-${GITHUB_SHA:?Expected a CI revision}
+suffix=
+case $(uname -m) in
+    x86_64) ;;
+    aarch64) suffix=-arm64 ;;
+    *) exit 1 ;;
+esac
+image=localhost/kobuild:readers-${GITHUB_SHA:?Expected a CI revision}$suffix
 release=build/image-release
 mkdir "$release"
-tar -xf build/kobuild-Linux-x86_64.tar -C "$release"
+tar -xf "build/kobuild-Linux-$(uname -m).tar" -C "$release"
 bash native/image.sh "$release" readers "$image"
 
 pin=$(sha256sum "$release/manifest.json" | cut -d' ' -f1)
@@ -21,5 +27,5 @@ pin=$(sha256sum "$release/manifest.json" | cut -d' ' -f1)
     test ! -e "$KOBUILD_HOME/cache"
     test ! -e /release
 ' bash "$pin" "$version"
-"$engine" save "$image" | gzip -1 > build/kobuild-readers.tar.gz
-sha256sum build/kobuild-readers.tar.gz
+"$engine" save "$image" | gzip -1 > "build/kobuild-readers$suffix.tar.gz"
+sha256sum "build/kobuild-readers$suffix.tar.gz"

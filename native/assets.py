@@ -63,7 +63,7 @@ def prepare(build, output, version):
     output.mkdir()
     for path in (HERE / 'kobuild', HERE / 'install.cmake', HERE.parent / 'LICENSE', HERE.parent / 'NOTICE'):
         shutil.copy2(path, output)
-    for platform in ('Linux-x86_64', 'Darwin-arm64'):
+    for platform in ('Linux-x86_64', 'Linux-aarch64', 'Darwin-arm64'):
         add_host(build / f'kobuild-{platform}.tar', output, platform, version)
 
 

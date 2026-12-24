@@ -47,7 +47,7 @@ class ReleaseTest(unittest.TestCase):
         return result.stdout
 
     def host_bundles(self, corrupt=False):
-        for host in ('Linux-x86_64', 'Darwin-arm64'):
+        for host in ('Linux-x86_64', 'Linux-aarch64', 'Darwin-arm64'):
             (self.parts / 'host/platform').write_text(host)
             folder = self.root / host
             release.package(self.parts, folder, '2.0.0')
@@ -61,10 +61,10 @@ class ReleaseTest(unittest.TestCase):
         self.output = self.root / 'downloads'
         assets.prepare(self.root, self.output, '2.0.0')
         host = os.uname().sysname + '-' + os.uname().machine
-        for platform in ('Linux-x86_64', 'Darwin-arm64'):
+        for platform in ('Linux-x86_64', 'Linux-aarch64', 'Darwin-arm64'):
             self.assertTrue((self.output / f'{platform}-manifest.json').is_file())
             self.assertTrue((self.output / f'kobuild-{platform}.tar').is_file())
-        if host in ('Linux-x86_64', 'Darwin-arm64'):
+        if host in ('Linux-x86_64', 'Linux-aarch64', 'Darwin-arm64'):
             manifest = self.output / f'{host}-manifest.json'
             pin = hashlib.sha256(manifest.read_bytes()).hexdigest()
             self.run_cli('install', 'kindle', pin=pin)

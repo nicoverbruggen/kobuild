@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build locally on the architecture that produced the host components.
+# Build a Linux image for the local CPU using the matching Linux SDK.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 source "$here/../tools/engine.sh"
@@ -13,8 +13,8 @@ case $image in
 esac
 case $(uname -sm) in
     "Linux x86_64") platform=linux/amd64 ;;
-    "Linux aarch64") platform=linux/arm64 ;;
-    *) echo "Build this image on a native Linux host" >&2; exit 1 ;;
+    "Linux aarch64"|"Darwin arm64") platform=linux/arm64 ;;
+    *) echo "Use Linux AMD64, Linux ARM64 or Apple Silicon" >&2; exit 1 ;;
 esac
 (cd "$release" && sha256sum -c SHA256SUMS)
 pin=$(sha256sum "$release/manifest.json" | cut -d' ' -f1)

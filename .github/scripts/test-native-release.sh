@@ -18,6 +18,17 @@ SH
 cat > docker <<'SH'
 #!/bin/bash
 echo "docker $*" >> calls
+case "$1 $2" in
+    "image inspect")
+        if [[ $3 == --format ]]; then
+            case $5 in *-arm64) echo "linux/${TEST_ARM_ARCH:-arm64}" ;; *) echo linux/amd64 ;; esac
+        fi ;;
+    "create --platform") echo "${3#linux/}" ;;
+    "cp "*)
+        platform=Linux-x86_64
+        if [[ $2 == arm64:* ]]; then platform=${TEST_ARM_MANIFEST:-Linux-aarch64}; fi
+        cp "build/release-assets/$platform-manifest.json" "$3" ;;
+esac
 if [[ ${FAIL_UPLOAD:-} == yes && $1 == push ]]; then exit 1; fi
 SH
 cat > curl <<'SH'
@@ -41,7 +52,7 @@ if KOBUILD_RELEASE_TAG= bash "$publish"; then exit 1; fi
 if KOBUILD_RELEASE_TAG=v2.0.1 bash "$publish"; then exit 1; fi
 if GITHUB_EVENT_NAME=workflow_dispatch bash "$publish"; then exit 1; fi
 test ! -e calls
-# Use real release.py archives with tiny test components for both hosts.
+# Use real release.py archives with tiny test components for all hosts.
 PYTHONPATH=native python3 -B - <<'PY'
 from pathlib import Path
 import runpy
@@ -60,9 +71,14 @@ digest=$(echo test | sha256sum | cut -d' ' -f1)
 if KOBUILD_SOURCE_BUNDLES="$(printf '%064d' 0) $url" bash .github/scripts/native-assets.sh; then exit 1; fi
 test ! -e calls
 mv build/release-assets build/rejected
+if TEST_ARM_ARCH=amd64 KOBUILD_SOURCE_BUNDLES="$digest $url" bash .github/scripts/native-assets.sh; then exit 1; fi
+mv build/release-assets build/wrong-arch
+if TEST_ARM_MANIFEST=Linux-x86_64 KOBUILD_SOURCE_BUNDLES="$digest $url" bash .github/scripts/native-assets.sh; then exit 1; fi
+mv build/release-assets build/wrong-manifest
 KOBUILD_SOURCE_BUNDLES="$digest $url" bash .github/scripts/native-assets.sh
 test -s build/release-assets/source-sources.tar.xz
 test -s build/release-assets/Linux-x86_64-host.tar.xz
+test -s build/release-assets/Linux-aarch64-host.tar.xz
 test -s build/release-assets/Darwin-arm64-host.tar.xz
 grep -q 'readers-v2.0.0' build/release-notes.md
 if REMOTE_SHA=other bash "$publish"; then exit 1; fi
@@ -73,16 +89,17 @@ grep -Fq 'gh release create v2.0.0 --verify-tag --draft' calls
 if grep -q 'gh release edit' calls; then exit 1; fi
 : > calls
 bash "$publish"
-grep -Fx 'docker push ghcr.io/example/kobuild:readers-v2.0.0' calls
-grep -Fx 'docker push ghcr.io/example/kobuild:readers' calls
-for target in android linux; do
+for arch in amd64 arm64; do
+    grep -Fx "docker push ghcr.io/example/kobuild:readers-v2.0.0-$arch" calls
+done
+for target in readers android linux; do
     grep -F -- "--tag ghcr.io/example/kobuild:$target-v2.0.0 --tag ghcr.io/example/kobuild:$target " calls
 done
 tail -1 calls | grep -Fx 'gh release edit v2.0.0 --draft=false'
 : > calls
 export KOBUILD_RELEASE_TAG=v2.1.0-rc.1 GITHUB_REF=refs/tags/v2.1.0-rc.1
 bash "$publish"
-grep -Fx 'docker push ghcr.io/example/kobuild:readers-v2.1.0-rc.1' calls
+grep -Fx 'docker buildx imagetools create --tag ghcr.io/example/kobuild:readers-v2.1.0-rc.1 ghcr.io/example/kobuild:readers-v2.1.0-rc.1-amd64 ghcr.io/example/kobuild:readers-v2.1.0-rc.1-arm64' calls
 if grep -Eq 'kobuild:(android|linux|readers)( |$)' calls; then exit 1; fi
 tail -1 calls | grep -F 'gh release edit v2.1.0-rc.1 --draft=false --prerelease --latest=false'
 echo 'PASS: native release gates, draft handling and package tags'
