@@ -15,16 +15,15 @@ trap 'rm -rf "$tmp"' EXIT
 test -s "$tmp/runtime"
 for output in "$@"; do
     echo "$output"
-    "$readelf" -h "$output" | grep -E 'Machine: +ARM'
+    "$readelf" -h -d --dyn-syms --wide "$output" > "$tmp/report"
+    grep -E 'Machine: +ARM' "$tmp/report"
     # LLD keeps the first object's attributes. For shared libraries that
     # object is glibc's crti.o, which does not declare a calling convention.
     # The linked ELF header records EABI5 and EF_ARM_ABI_FLOAT_HARD.
-    "$readelf" -h "$output" | grep -E 'Flags: +0x5000400$'
+    grep -E 'Flags: +0x5000400$' "$tmp/report"
     "$sdk/bin/llvm-readobj" -A "$output" | grep -F 'Description: ARM v7'
-    "$readelf" -d "$output" > "$tmp/dynamic"
-    if grep -E 'RPATH|RUNPATH|Shared library: \[.*/' "$tmp/dynamic"; then exit 1; fi
-    "$readelf" --dyn-syms --wide "$output" |
-        awk '$7 == "UND" && $8 ~ /@(GLIBC|GLIBCXX|CXXABI|GCC)_/ { print $8 }' |
+    if grep -E 'RPATH|RUNPATH|Shared library: \[.*/' "$tmp/report"; then exit 1; fi
+    awk '$7 == "UND" && $8 ~ /@(GLIBC|GLIBCXX|CXXABI|GCC)_/ { print $8 }' "$tmp/report" |
         sort -u > "$tmp/imports"
     comm -23 "$tmp/imports" "$tmp/runtime" > "$tmp/missing"
     if [[ -s $tmp/missing ]]; then

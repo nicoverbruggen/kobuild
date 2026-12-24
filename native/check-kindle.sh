@@ -15,28 +15,43 @@ if [[ -n $(find "$app" -type l -print -quit) ]]; then
     echo "USB package contains a symlink" >&2
     exit 1
 fi
-for file in "$app"/bin/kobalt* "$app"/lib/* "$app"/plugins/*/*.so; do
-    header=$("$readelf" -h "$file")
-    if ! grep -Eq 'Machine: +ARM$' <<< "$header" || ! grep -Eq "Flags: +$flags$" <<< "$header"; then
-        echo "Wrong ABI: $file" >&2
-        exit 1
-    fi
-    "$readelf" --version-info "$file" | awk '/Name: GLIBC_/ {
-        for(i=1; i<=NF; i++) if ($i ~ /^GLIBC_/) {
-            sub(/^GLIBC_/, "", $i)
-            split($i, a, "[.]")
-            if ($i !~ /^2[.][0-9]+([.][0-9]+)*$/ || a[2]+0>20 || (a[2]+0==20 && a[3]+0>0)) exit 1
+# One readelf process for the whole runtime. Check each header separately
+# before deduplicating the dependencies shared by several binaries.
+files=("$app"/bin/kobalt* "$app"/lib/* "$app"/plugins/*/*.so)
+"$readelf" -h -d --version-info "${files[@]}" |
+    awk -v flags="$flags" -v expected="${#files[@]}" '
+        function check() {
+            if (count && !(arm && abi)) {
+                print "Wrong ABI: " file > "/dev/stderr"
+                exit 1
+            }
         }
-    }' || { echo "Requires newer glibc: $file" >&2; exit 1; }
-    "$readelf" -d "$file" | awk -F'[][]' '/NEEDED/ {print $2}' |
-        while read -r lib; do
-            if [[ -f $app/lib/$lib ]]; then continue; fi
-            case "$lib" in
-                libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libutil.so.*|ld-linux*.so.*)
-                    if [[ -f $sdk/sysroot/lib/$lib || -f $sdk/sysroot/usr/lib/$lib ]]; then continue; fi ;;
-            esac
-            echo "Missing $lib for $file" >&2
-            exit 1
-        done
-done
+        /^File: / { check(); file=substr($0,7); count++; arm=abi=0 }
+        /^ *Machine:/ { arm=($2 == "ARM") }
+        /^ *Flags:/ { abi=($2 == flags) }
+        /Name: GLIBC_/ {
+            for (i=1; i<=NF; i++) if ($i ~ /^GLIBC_/) {
+                sub(/^GLIBC_/, "", $i)
+                split($i, a, "[.]")
+                if ($i !~ /^2[.][0-9]+([.][0-9]+)*$/ || a[2]+0>20 || (a[2]+0==20 && a[3]+0>0)) {
+                    print "Requires newer glibc: " file > "/dev/stderr"
+                    exit 1
+                }
+            }
+        }
+        /NEEDED/ {
+            split($0, fields, /[][]/)
+            if (!seen[fields[2]]++) print fields[2]
+        }
+        END { if (count != expected) exit 1; check() }
+    ' |
+    while read -r lib; do
+        if [[ -f $app/lib/$lib ]]; then continue; fi
+        case "$lib" in
+            libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libutil.so.*|ld-linux*.so.*)
+                if [[ -f $sdk/sysroot/lib/$lib || -f $sdk/sysroot/usr/lib/$lib ]]; then continue; fi ;;
+        esac
+        echo "Missing $lib" >&2
+        exit 1
+    done
 echo "Verified $triple runtime"

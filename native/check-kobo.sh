@@ -11,11 +11,11 @@ bootstrap=imageformats/libkobalt.so
 cmake -E tar xf "$out/Kobalt-nickel-qt6-diagnostic.zip" .kobo/Kobo.tgz "$reader"
 tar -xzf .kobo/Kobo.tgz "$bootstrap"
 for binary in "$reader" "$bootstrap"; do
-    llvm-readelf -h "$binary" | grep -E 'Machine: +ARM$'
-    llvm-readelf -h "$binary" | grep -E 'Flags: +0x5000400$'
-    llvm-readelf -d "$binary" > dynamic
-    if grep -E 'RPATH|RUNPATH|Shared library: \[.*/' dynamic; then exit 1; fi
-    llvm-readelf --dyn-syms --wide "$binary" | awk '$7=="UND" {print $8}' > imports
+    llvm-readelf -h -d --dyn-syms --wide "$binary" > report
+    grep -E 'Machine: +ARM$' report
+    grep -E 'Flags: +0x5000400$' report
+    if grep -E 'RPATH|RUNPATH|Shared library: \[.*/' report; then exit 1; fi
+    awk '$7=="UND" {print $8}' report > imports
     # The Ubuntu sysroot includes libstdc++ 6.0.30. Kobo supplies 6.0.29.
     if grep -E '@GLIBCXX_3\.4\.(3[0-9]|[4-9][0-9])$|@GLIBC_2\.(3[6-9]|[4-9][0-9])$' imports; then
         echo "Unsupported runtime version in $binary" >&2

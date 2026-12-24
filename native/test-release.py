@@ -168,6 +168,42 @@ class ReleaseTest(unittest.TestCase):
         self.run_cli('test', 'kindle', success=False)
         self.run_cli('test', 'qt5', '--invalid', success=False)
 
+    def test_kindle_runtime_batch(self):
+        self.run_cli('install', 'kindle')
+        sdk = self.root / 'fixture'
+        for folder in ('bin', 'lib', 'plugins/platforms'):
+            (sdk / folder).mkdir(parents=True)
+        for file in ('bin/kobalt', 'lib/libQt.so', 'plugins/platforms/platform.so'):
+            (sdk / file).touch()
+        (sdk / 'target').write_text('arm hard\n')
+        tool = sdk / 'bin/llvm-readelf'
+        tool.write_text("""#!/bin/bash
+if [[ $1 == -lW ]]; then
+    echo '[Requesting program interpreter: /lib/ld-linux-armhf.so.3]'
+    exit
+fi
+[[ $* == '-h -d --version-info '* && $# == 6 ]] || exit 1
+shift 3
+for file in "$@"; do
+    echo "File: $file"
+    echo "Machine: ARM"
+    if [[ $file == */libQt.so ]]; then
+        echo "Flags: ${FLAGS:-0x5000400}"
+    else
+        echo 'Flags: 0x5000400'
+    fi
+    echo "Name: GLIBC_${GLIBC:-2.20}"
+    echo "(NEEDED) Shared library: [${LIB:-libQt.so}]"
+done
+""")
+        tool.chmod(0o755)
+        for override in ({}, {'FLAGS': '0x5000200'}, {'GLIBC': '2.21'}, {'LIB': 'missing.so'}):
+            with self.subTest(override=override):
+                result = subprocess.run(['bash', self.current / 'bin/check-kindle.sh', sdk, sdk],
+                                        env=dict(os.environ, KOBUILD_ARM_SDK=str(sdk), **override),
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, not override, result.stderr)
+
     def test_kobo_test_jobs(self):
         self.run_cli('install', 'kobo')
         for name, body in [('cmake', 'exit 0'), ('ctest', 'echo "$@"')]:

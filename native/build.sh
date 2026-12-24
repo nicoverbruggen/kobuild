@@ -23,7 +23,8 @@ case $target in
     kindle|kindle-softfp) product=kindle; type=Release
         options+=(-DCMAKE_INSTALL_PREFIX="$out/package/kobalt") ;;
     pocketbook|pocketbook-armhf) product=pocketbook; type=Release
-        options+=(-DCMAKE_INSTALL_PREFIX="$out/package") ;;
+        # Match the pinned Linux SDKs even when the host installs modules as 0755.
+        options+=(-DCMAKE_INSTALL_PREFIX="$out/package" -DCMAKE_INSTALL_SO_NO_EXE=ON) ;;
     *) echo "Unknown device target: $target" >&2; exit 2 ;;
 esac
 case $target in
