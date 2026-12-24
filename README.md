@@ -54,35 +54,37 @@ The installer uses Bash and CMake 3.22 or later. Set `KOBUILD_HOME` to an absolu
 
 #### Install from a host tar
 
-Use this method for a complete release download or a locally prepared tar. Verify the tar's SHA-256 against the job log or the release's `SHA256SUMS` before extracting it. Start in the directory that contains the tar. The example uses `shasum`, creates a new directory and installs only Kindle. You can disconnect from the network after downloading the tar.
+Download `SHA256SUMS` and **one SDK** from [kobuild 1.0](https://github.com/nicoverbruggen/kobuild/releases/tag/v1.0.0). Choose the computer that runs the build. Every SDK supports all six reader targets.
+
+| Build host | Download |
+| --- | --- |
+| Apple Silicon | [kobuild-Darwin-arm64.tar](https://github.com/nicoverbruggen/kobuild/releases/download/v1.0.0/kobuild-Darwin-arm64.tar) |
+| Linux ARM64 | [kobuild-Linux-aarch64.tar](https://github.com/nicoverbruggen/kobuild/releases/download/v1.0.0/kobuild-Linux-aarch64.tar) |
+| Linux AMD64 | [kobuild-Linux-x86_64.tar](https://github.com/nicoverbruggen/kobuild/releases/download/v1.0.0/kobuild-Linux-x86_64.tar) |
+
+Start in the directory that contains both files. This example verifies the download and installs all families offline.
 
 ```sh
+sdk="kobuild-$(uname -s)-$(uname -m).tar"
 export KOBUILD_RELEASE="$PWD/build/reader-release"
 export KOBUILD_HOME="$PWD/build/reader-sdk"
-mkdir -p build
-mkdir "$KOBUILD_RELEASE" &&
-    tar -xf "kobuild-$(uname -s)-$(uname -m).tar" -C "$KOBUILD_RELEASE" &&
+unset KOBUILD_MANIFEST_SHA256
+grep -F "  $sdk" SHA256SUMS | shasum -a 256 -c - &&
+    mkdir -p build &&
+    mkdir "$KOBUILD_RELEASE" &&
+    tar -xf "$sdk" -C "$KOBUILD_RELEASE" &&
     (cd "$KOBUILD_RELEASE" && shasum -a 256 -c SHA256SUMS) &&
     export PATH="$KOBUILD_RELEASE:$PATH" &&
-    kobuild install kindle
+    kobuild install --all
 ```
 
-#### Download only selected families
-
-Once a [GitHub Release](https://github.com/nicoverbruggen/kobuild/releases) is available, download `kobuild` and `install.cmake` from the same tag. Verify both files against that release's `SHA256SUMS`. Put them together in a directory on your PATH and make `kobuild` executable. Copy the download URL and the SHA-256 for your host from the release notes. Replace both placeholders below.
-
-```sh
-export KOBUILD_HOME="$PWD/build/reader-sdk"
-export KOBUILD_RELEASE="https://github.com/nicoverbruggen/kobuild/releases/download/<tag>"
-export KOBUILD_MANIFEST_SHA256="<manifest digest for this host>"
-kobuild install kindle pocketbook
-```
-
-The installer selects files prefixed with `Linux-x86_64-`, `Linux-aarch64-` or `Darwin-arm64-` on GitHub. HTTPS requires a trusted manifest digest. The extracted tar uses unprefixed files. Unset `KOBUILD_MANIFEST_SHA256` when switching to a verified local tar with a different manifest.
+Keep the extracted directory. Set `KOBUILD_RELEASE`, `KOBUILD_HOME` and `PATH` in each shell where you use Kobuild. If you previously used the GitHub download URL as `KOBUILD_RELEASE`, switch to the extracted directory and unset `KOBUILD_MANIFEST_SHA256`. Keep your existing `KOBUILD_HOME`. The release no longer offers separate component downloads.
 
 #### Update and build
 
-Install one or more of `kobo`, `kindle`, `pocketbook`, `android` and `kobo-tests`, or use `kobuild install --all`. Only `kobo-tests` and `--all` fetch the optional Kobo test runtime. To update, select the new release and its digest, then run `kobuild update`. Each install retains the selected families. The installer checks cached downloads, fetches changed archives and switches `current` only after extraction and link checks succeed. The archive cache and older installations remain under `KOBUILD_HOME`. Use a fresh build directory after moving or changing the SDK.
+To install fewer families, replace `--all` with one or more of `kobo`, `kindle`, `pocketbook`, `android` and `kobo-tests`. Only `kobo-tests` and `--all` install the optional Kobo test runtime. To update, verify the next host tar and extract it into a new directory. Point `KOBUILD_RELEASE` and `PATH` at that directory and run `kobuild update`. The installer retains your selected families and switches `current` only after extraction and link checks succeed. Use a fresh build directory after moving or changing the SDK.
+
+The separate `kobuild-sources.tar` contains the third-party source archives, their URLs and checksums, Kobuild recipes, licenses and `SDK-NOTICES.txt`. You can build with the SDK without downloading the sources. GitHub's automatic source links contain only the repository.
 
 E-reader builds need Ninja, Git, Make, pkg-config, patch, host binutils for Autotools, GNU tar and standard shell tools. The tested Linux kit requires glibc 2.38 or newer, libstdc++, zlib and PCRE2-16. The Mac host archive includes GNU tar. Use a configured Kobalt OSS checkout with a matching font table. To prepare the table and dependency downloads before going offline, install Kobalt's desktop Qt build prerequisites and run `kobuild prepare` from that checkout. Alternatively, supply the matching table through `KOBALT_FONT_TABLE` and run `cmake -P dependencies/prepare-archives.cmake`.
 
@@ -273,13 +275,27 @@ The packager writes a USTAR archive with fixed timestamps and permissions. It in
 
 Review `sources.txt`. Each line contains a SHA-256 digest and an HTTPS archive URL with a unique filename. Then run `bash native/local-release.sh prepare v1.0.0`. The script checks cached files under `sources/`, downloads missing archives, verifies all three SDKs and writes `assets/` and `notes.md`. Start with a new assets directory on each attempt. A matching checksum does not establish source completeness or redistribution rights. Check [NOTICE](NOTICE).
 
-Generate the plain-text notice supplement from the six cached images and the verified source downloads. Run this on the producer before creating a new draft. The collector uses Docker or Podman offline. It checks the input digests in all three manifests and includes the original toolchain configurations, compiler versions, license texts and package notices. Keep the system package notices with the SDK even when you download components separately.
+Generate the plain-text notice supplement from the six cached images and the verified source downloads. Run this on the producer before creating a new draft. The collector uses Docker or Podman offline. It checks the input digests in all three manifests and includes the original toolchain configurations, compiler versions, license texts and package notices. Include the notices in the source archive.
 
 ```sh
 bash native/local-release.sh notices v1.0.0
 ```
 
-[Validate the packages](#validate-a-reader-release) and test each tar on its host before tagging. Review the notes. Once the signed tag is on GitHub and matches your checkout, run `bash native/local-release.sh draft v1.0.0`. The command creates a draft only. It never pushes images. Compare the draft asset list and digests with the local files, including `SHA256SUMS`. If an upload stops, inspect the draft and upload only missing files with `gh release upload`. Keep the draft private until all checks are complete.
+[Validate the packages](#validate-a-reader-release) and test each tar on its host before tagging. Once the signed tag is on GitHub and matches your checkout, prepare the five public files in a fresh directory. Keep the individual components in the staging directory. The source inputs are already compressed.
+
+```sh
+tag=v1.0.0
+root=build/$tag
+mkdir "$root/public" "$root/kobuild-sources"
+cp "$root"/assets/kobuild-*.tar "$root/public/"
+cp "$root"/assets/source-* "$root"/assets/LICENSE "$root"/assets/NOTICE "$root"/assets/SDK-NOTICES.txt "$root/sources.txt" "$root/kobuild-sources/"
+git archive --prefix=kobuild/ "$tag" | tar -xf - -C "$root/kobuild-sources"
+(cd "$root/kobuild-sources" && shasum -a 256 LICENSE NOTICE SDK-NOTICES.txt sources.txt source-* > SHA256SUMS)
+COPYFILE_DISABLE=1 tar --format ustar -cf "$root/public/kobuild-sources.tar" -C "$root" kobuild-sources
+(cd "$root/public" && shasum -a 256 *.tar > SHA256SUMS)
+```
+
+Replace the generated component download instructions in `notes.md` with the host downloads and a link to [Install and build](#install-and-build). Create a draft with `gh release create "$tag" --verify-tag --draft --title "kobuild 1.0" --notes-file "$root/notes.md" "$root"/public/*`. The older `native/local-release.sh draft` command uploads the full staging directory. Use only `public/` for the five-file release. Verify all five uploaded files before publishing.
 
 #### Test without publishing
 
