@@ -56,6 +56,12 @@ fi
 cmake --build "$out"
 cmake --install "$out"
 cmake -DBUILD="$out" -DSDK="$sdk" -DTARGET="$target" -Dproduct="$product" -P "$here/package.cmake"
+# Kobalt's own programs and the bundled libraries, under any name.
+while IFS= read -r file; do
+    if [[ $(LC_ALL=C head -c 4 "$file" | od -An -tx1 | tr -d ' ') == 7f454c46 ]]; then
+        bash "$here/check-relocations.sh" "$KOBUILD_ARM_SDK/bin/llvm-readelf" "$file"
+    fi
+done < <(find "$out/package" -type f)
 if [[ $product == kindle ]]; then
     bash "$here/check-kindle.sh" "$out/package/kobalt" "$sdk"
 fi

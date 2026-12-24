@@ -26,7 +26,8 @@ if [[ $full != ON ]]; then
 fi
 cp "$here/toolchain.cmake" "$sdk/"
 install -m 755 "$here/compiler" "$sdk/bin/kobo-cc"
-install -m 755 "$here/kobalt.sh" "$here/check-elf.sh" "$sdk/bin/"
+install -m 755 "$here"/{kobalt,check-elf,check-relocations}.sh "$sdk/bin/"
+install -m 644 "$here/relocations.ld" "$sdk/bin/"
 (
     cd "$sdk/bin"
     ln -s kobo-cc kobo-c++

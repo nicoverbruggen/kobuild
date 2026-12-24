@@ -45,4 +45,5 @@ exec "$arm/bin/$driver" --target="$arch" -march=armv7-a -mthumb -mfpu=neon -mflo
     -B"$target/gcc/" -B"$root/usr/lib/" -L"$target/gcc" \
     -L"$root/lib" -L"$root/usr/lib" -L"$root/usr/local/lib" \
     -L"$target/runtime/lib" --ld-path="$arm/bin/ld.lld" \
+    -Wl,-T,"$arm/bin/relocations.ld" \
     -no-pie -Wl,--as-needed,--hash-style=both --end-no-unused-arguments "$@"

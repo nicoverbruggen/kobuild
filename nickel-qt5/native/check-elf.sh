@@ -13,6 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
     awk '$7 != "UND" && $8 ~ /@(GLIBC|GLIBCXX|CXXABI|GCC)_/ { sub(/@@/, "@", $8); print $8 }' |
     sort -u > "$tmp/runtime"
 test -s "$tmp/runtime"
+bash "$(dirname "$0")/check-relocations.sh" "$readelf" "$@"
 for output in "$@"; do
     echo "$output"
     "$readelf" -h -d --dyn-syms --wide "$output" > "$tmp/report"

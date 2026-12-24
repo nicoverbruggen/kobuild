@@ -3,6 +3,7 @@
 set -euo pipefail
 out=$1
 sdk=$2
+here=$(cd "$(dirname "$0")" && pwd -P)
 tmp=$(mktemp -d "$out/check-zip.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
@@ -10,6 +11,7 @@ reader=.adds/kobalt/releases/current/package/libraries/kobalt.so
 bootstrap=imageformats/libkobalt.so
 cmake -E tar xf "$out/Kobalt-nickel-qt6-diagnostic.zip" .kobo/Kobo.tgz "$reader"
 tar -xzf .kobo/Kobo.tgz "$bootstrap"
+bash "$here/check-relocations.sh" llvm-readelf "$reader" "$bootstrap"
 for binary in "$reader" "$bootstrap"; do
     llvm-readelf -h -d --dyn-syms --wide "$binary" > report
     grep -E 'Machine: +ARM$' report

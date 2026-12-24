@@ -28,4 +28,5 @@ exec "$bin/$driver" --target=arm-linux-gnueabihf -march=armv7-a -mthumb -mfpu=ne
     -idirafter "$sdk/lib/clang/20/include" -idirafter "$sdk/sysroot/usr/include" \
     -B"$sdk/gcc/" -B"$sdk/sysroot/usr/lib/" -L"$sdk/gcc" \
     -L"$sdk/sysroot/lib" -L"$sdk/sysroot/usr/lib" --ld-path="$bin/ld.lld" \
+    -Wl,-T,"$bin/relocations.ld" \
     -fstack-protector-strong -D_FORTIFY_SOURCE=2 -no-pie -Wl,--as-needed,--hash-style=both --end-no-unused-arguments "$@"

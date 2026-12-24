@@ -104,7 +104,7 @@ def package(root, output, version):
 
     for name in ['build.sh', 'archive.sh', 'source.sh', 'check-kindle.sh', 'check-kobo.sh',
                  'package.cmake', 'android.sh', 'android-qt.cmake', 'android-qt.sha256',
-                 '../android/manifest.json',
+                 '../android/manifest.json', '../nickel-qt5/native/check-relocations.sh',
                  'kobo-test', '../LICENSE', '../NOTICE']:
         components['bin']['bin/' + Path(name).name] = HERE / name
 

@@ -80,6 +80,7 @@ fi
 cmake -Droot="$tmp" -P "$here/index.cmake"
 mkdir -p "$dest/bin"
 install -m 755 "$here"/{build,archive,android,source,check-kindle,check-kobo}.sh "$dest/bin/"
-cp "$here"/{package.cmake,android-qt.cmake,android-qt.sha256} "$here/../android/manifest.json" "$dest/bin/"
+cp "$here"/{package.cmake,android-qt.cmake,android-qt.sha256} "$here/../android/manifest.json" \
+    "$here/../nickel-qt5/native/check-relocations.sh" "$dest/bin/"
 mv "$tmp" "$sdk"
 trap - EXIT

@@ -36,7 +36,7 @@ done
 recipe=$here/../nickel-qt5/native
 install -m 755 "$recipe/compiler" "$qt/bin/kobo-cc"
 ln -s kobo-cc "$qt/bin/kobo-c++"
-install -m 755 "$recipe"/{check-elf,kobalt}.sh "$qt/bin/"
+install -m 755 "$recipe"/{check-elf,check-relocations,kobalt}.sh "$qt/bin/"
 cp "$recipe/toolchain.cmake" "$qt/"
 echo "$(uname -s)-$(uname -m)" > "$host/platform"
 for part in "$host" "$tools" "$qt"; do
