@@ -84,6 +84,13 @@ grep -q 'readers-v2.0.0' build/release-notes.md
 if REMOTE_SHA=other bash "$publish"; then exit 1; fi
 if grep -q 'gh release' calls; then exit 1; fi
 : > calls
+for images in "" v2.0.1; do
+    KOBUILD_IMAGE_TAG="$images" bash "$publish"
+    grep -Fq 'gh release create v2.0.0 --verify-tag --draft' calls
+    if grep -Eq '^docker |gh release edit|--draft=false' calls; then exit 1; fi
+    : > calls
+done
+export KOBUILD_IMAGE_TAG=v2.0.0
 if FAIL_UPLOAD=yes bash "$publish"; then exit 1; fi
 grep -Fq 'gh release create v2.0.0 --verify-tag --draft' calls
 if grep -q 'gh release edit' calls; then exit 1; fi
@@ -95,11 +102,13 @@ done
 for target in readers android linux; do
     grep -F -- "--tag ghcr.io/example/kobuild:$target-v2.0.0 --tag ghcr.io/example/kobuild:$target " calls
 done
-tail -1 calls | grep -Fx 'gh release edit v2.0.0 --draft=false'
+grep -Fq 'gh release create v2.0.0 --verify-tag --draft' calls
+if grep -Eq 'gh release edit|--draft=false' calls; then exit 1; fi
 : > calls
-export KOBUILD_RELEASE_TAG=v2.1.0-rc.1 GITHUB_REF=refs/tags/v2.1.0-rc.1
+export KOBUILD_RELEASE_TAG=v2.1.0-rc.1 KOBUILD_IMAGE_TAG=v2.1.0-rc.1 GITHUB_REF=refs/tags/v2.1.0-rc.1
 bash "$publish"
 grep -Fx 'docker buildx imagetools create --tag ghcr.io/example/kobuild:readers-v2.1.0-rc.1 ghcr.io/example/kobuild:readers-v2.1.0-rc.1-amd64 ghcr.io/example/kobuild:readers-v2.1.0-rc.1-arm64' calls
 if grep -Eq 'kobuild:(android|linux|readers)( |$)' calls; then exit 1; fi
-tail -1 calls | grep -F 'gh release edit v2.1.0-rc.1 --draft=false --prerelease --latest=false'
+grep -F 'gh release create v2.1.0-rc.1 --verify-tag --draft' calls | grep -Fq -- '--prerelease --latest=false'
+if grep -Eq 'gh release edit|--draft=false' calls; then exit 1; fi
 echo 'PASS: native release gates, draft handling and package tags'

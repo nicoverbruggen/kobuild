@@ -9,6 +9,16 @@ fi
 # Do not release a different revision if a tag moved during the builds.
 test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)" = "$GITHUB_SHA"
 (cd build/release-assets && sha256sum --quiet -c SHA256SUMS)
+flags=()
+if [[ $tag == *-* ]]; then flags+=(--prerelease --latest=false); fi
+gh release create "$tag" --verify-tag --draft --title "Kobuild $tag" \
+    --notes-file build/release-notes.md "${flags[@]}" build/release-assets/*
+
+# A draft does not hide packages. Require a separate opt-in for GHCR.
+if [[ ${KOBUILD_IMAGE_TAG:-} != "$tag" ]]; then
+    echo "Draft created. Container publication is disabled."
+    exit 0
+fi
 image=ghcr.io/${GITHUB_REPOSITORY,,}
 reader=localhost/kobuild:readers-$GITHUB_SHA
 # Preserve both host architectures of the checked v0.8.0 images.
@@ -17,11 +27,6 @@ linux=sha256:c08fdbb1a2bdb2878f32b1f985061ad2cb6bc9334872dda10296cb733f8834fe
 docker buildx imagetools inspect "$image@$android"
 docker buildx imagetools inspect "$image@$linux"
 docker image inspect "$reader" "$reader-arm64" >/dev/null
-
-flags=()
-if [[ $tag == *-* ]]; then flags+=(--prerelease --latest=false); fi
-gh release create "$tag" --verify-tag --draft --title "Kobuild $tag" \
-    --notes-file build/release-notes.md "${flags[@]}" build/release-assets/*
 
 source .github/scripts/release-tags.sh
 for arch in amd64 arm64; do
@@ -36,4 +41,4 @@ for target in android linux; do
     sdk_release_tags "$image" "$target" "$tag"
     docker buildx imagetools create "${tags[@]}" "$image@${!target}"
 done
-gh release edit "$tag" --draft=false "${flags[@]}"
+echo "Check the draft assets and published image indexes before publishing the GitHub release."

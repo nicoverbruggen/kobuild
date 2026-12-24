@@ -52,5 +52,5 @@ Download the tar for your host and verify it against \`SHA256SUMS\`. The [instal
 | Linux ARM64 | \`$arm\` |
 | macOS ARM64 | \`$mac\` |
 
-Container images are available at \`ghcr.io/${GITHUB_REPOSITORY,,}\` with tags \`readers-v$version\`, \`android-v$version\` and \`linux-v$version\` (Linux AMD64 and ARM64).
+The corresponding container tags, when published, use \`ghcr.io/${GITHUB_REPOSITORY,,}\` with tags \`readers-v$version\`, \`android-v$version\` and \`linux-v$version\` (Linux AMD64 and ARM64).
 EOF

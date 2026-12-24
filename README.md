@@ -262,10 +262,10 @@ The [native workflow](.github/workflows/native.yml) builds all three host archiv
 Before approving a release, [validate the reader packages](#validate-a-reader-release). For Android, compare the manifest, Java bytecode, resources and ARM64 libraries. Verify alignment and signing for the intended build type. Review [NOTICE](NOTICE) and verify redistribution rights and corresponding sources for every component. The checksums only verify the files supplied.
 
 1. Set the repository variable `KOBUILD_SOURCE_BUNDLES` to the reviewed sources. Use one line per file with a lowercase SHA-256, a space and a public HTTPS archive URL. Use distinct filenames ending in `.tar.gz`, `.tar.xz`, `.tar.bz2`, `.tar.zst` or `.zip`. Keep each archive under 2 GiB.
-2. Set the repository variable `KOBUILD_RELEASE_TAG` to the exact approved tag before pushing that tag. Only a matching tag push can run the publication job. Clear the variable after the run. A manual dispatch does not publish.
-3. Check both the GitHub Release and the GHCR tags. If publication fails after draft creation, check the draft and any tags already pushed before retrying. GitHub Releases and GHCR do not share a transaction.
+2. Set the repository variable `KOBUILD_RELEASE_TAG` to the exact approved tag before pushing that tag. Only a matching tag push can run the publication job. Leave `KOBUILD_IMAGE_TAG` unset for a draft without Docker uploads. Set it to the same tag before the push only if the images and aliases may go public immediately. Clear both variables after the run. A manual dispatch does not publish.
+3. Download the draft assets, verify `SHA256SUMS` and test installation on each host. Verify both image exports. If you enabled GHCR, check the published tags and both image architectures. Publish the draft only after validation succeeds. If publication fails after draft creation, check the draft and any tags already pushed before retrying. GitHub Releases and GHCR do not share a transaction.
 
-Publication requires all three verified host archives and both reader images from the same run. The job checks each image against its Linux manifest and creates a draft with all three host tars, individual components, manifests, the launcher, installer, notices, reviewed sources and `SHA256SUMS`. It publishes the draft after all package pushes succeed. The release assets remain available independently of Actions artifact retention.
+Publication requires all three verified host archives and both reader images from the same run. The job checks each image against its Linux manifest and creates a draft with all three host tars, individual components, manifests, the launcher, installer, notices, reviewed sources and `SHA256SUMS`. The GitHub Release stays in draft even when the job pushes container tags to GHCR. A draft does not hide container tags or Actions artifacts. The release assets remain available independently of Actions artifact retention.
 
 | GHCR tag for a stable release | Contents |
 | --- | --- |
@@ -273,7 +273,7 @@ Publication requires all three verified host archives and both reader images fro
 | `android-v2.0.0` | Pinned AMD64 and ARM64 Android image index from v0.8.0 |
 | `linux-v2.0.0` | Pinned AMD64 and ARM64 desktop image index from v0.8.0 |
 
-Stable tags also update `readers`, `android` and `linux`. Prereleases use versioned tags only. Update the [pinned indexes](.github/scripts/native-publish.sh) when adopting a new Android or desktop SDK. The versioned Android tag points to the existing SDK image. Only the local [Android image recipe](native/android.Dockerfile) adds the native launcher.
+When image publication is enabled, stable tags also update `readers`, `android` and `linux`. Prereleases use versioned tags only. Update the [pinned indexes](.github/scripts/native-publish.sh) when adopting a new Android or desktop SDK. The versioned Android tag points to the existing SDK image. Only the local [Android image recipe](native/android.Dockerfile) adds the native launcher.
 
 #### Test without publishing
 
