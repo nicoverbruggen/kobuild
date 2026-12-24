@@ -178,6 +178,7 @@ Run the following from a configured Kobalt OSS checkout with the font table and 
 podman run --rm --network=none --userns=keep-id \
     -v "$PWD:/work:z" -v "$PWD/build/dependency-cache:/dependency-cache:z" \
     -e HOME=/tmp -e KOBALT_DEPENDENCY_CACHE=/dependency-cache \
+    -e KOBALT_FONT_TABLE=/work/build/kobuild/font-metadata/bundled_font_data.inc \
     -e KOBUILD_BUILD_ROOT=/work/build/readers -e CMAKE_BUILD_PARALLEL_LEVEL=2 \
     localhost/kobuild:dev-readers bash -ec '
         for target in qt5 qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
