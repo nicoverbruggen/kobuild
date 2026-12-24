@@ -17,11 +17,10 @@ for target in qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
     bash native/prepare.sh "$target" build/device-work "$parts" "$parts/host"
 done
 bash native/test-kit.sh "$parts"
-python3 -B native/release.py "$parts" "$work/release" "$version"
 
 # Preserve the launcher mode and test the exact tar that will be uploaded.
 bundle=$PWD/build/kobuild-$platform.tar
-COPYFILE_DISABLE=1 tar -cf "$bundle" -C "$work/release" .
+python3 -B native/release.py "$parts" "$work/release" "$version" --bundle "$bundle"
 export KOBUILD_RELEASE="$work/unpacked" KOBUILD_HOME="$work/installed"
 mkdir "$KOBUILD_RELEASE"
 tar -xf "$bundle" -C "$KOBUILD_RELEASE"

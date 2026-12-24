@@ -46,15 +46,35 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stdout)
         return result.stdout
 
-    def host_bundles(self, corrupt=False):
+    def host_bundles(self, corrupt=False, version='2.0.0'):
         for host in ('Linux-x86_64', 'Linux-aarch64', 'Darwin-arm64'):
             (self.parts / 'host/platform').write_text(host)
             folder = self.root / host
-            release.package(self.parts, folder, '2.0.0')
+            release.package(self.parts, folder, version)
             if corrupt and host == 'Darwin-arm64':
                 (folder / 'host.tar.xz').write_bytes(b'bad')
-            with tarfile.open(self.root / f'kobuild-{host}.tar', 'w') as bundle:
-                bundle.add(folder, arcname='.')
+            release.bundle(folder, self.root / f'kobuild-{host}.tar')
+
+    def test_bundle_omits_host_metadata(self):
+        first = self.root / 'first.tar'
+        second = self.root / 'second.tar'
+        release.bundle(self.output, first)
+        for name in ('.DS_Store', '._kobuild', 'unrelated'):
+            (self.output / name).write_text('private')
+        launcher = self.output / 'kobuild'
+        launcher.chmod(0o600)
+        os.utime(launcher, (12345, 12345))
+        release.bundle(self.output, second)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        with tarfile.open(first) as tar:
+            self.assertEqual(tar.getmember('kobuild').mode, 0o755)
+            for info in tar:
+                self.assertFalse(info.pax_headers)
+                self.assertTrue(info.isfile())
+                self.assertEqual((info.uid, info.gid, info.mtime), (0, 0, 0))
+                self.assertEqual((info.uname, info.gname), ('', ''))
+                if info.name != 'kobuild':
+                    self.assertEqual(info.mode, 0o644)
 
     def test_release_assets(self):
         self.host_bundles()

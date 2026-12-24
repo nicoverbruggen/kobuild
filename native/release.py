@@ -57,6 +57,26 @@ def archive(output, name, files):
     return dict(sha256=sha(path), bytes=path.stat().st_size, installed_bytes=size)
 
 
+def bundle(folder, path):
+    # Build headers from scratch. Filesystem metadata can include macOS xattrs.
+    manifest = json.loads((folder / 'manifest.json').read_text())
+    names = {'kobuild', 'install.cmake', 'manifest.json', 'SHA256SUMS'}
+    for part in manifest['components']:
+        if not re.fullmatch(r'[a-z][a-z0-9.-]*', part):
+            raise ValueError(f'Unexpected component: {part}')
+        names.add(part + '.tar.xz')
+    with tarfile.open(path, 'x:', format=tarfile.USTAR_FORMAT) as tar:
+        for name in sorted(names):
+            source = folder / name
+            if source.is_symlink() or not source.is_file():
+                raise ValueError(f'Expected a regular file: {source}')
+            info = tarfile.TarInfo(name)
+            info.mode = 0o755 if name == 'kobuild' else 0o644
+            info.size = source.stat().st_size
+            with source.open('rb') as stream:
+                tar.addfile(info, stream)
+
+
 def package(root, output, version):
     # Compare resolved links to the same physical root even under a symlinked TMPDIR.
     root = root.resolve()
@@ -139,7 +159,7 @@ def package(root, output, version):
     for name in ('kobuild', 'install.cmake'):
         shutil.copy2(HERE / name, output)
     (output / 'manifest.json').write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n')
-    sums = ''.join(f'{sha(path)}  {path.name}\n' for path in sorted(output.iterdir()))
+    sums = ''.join(f'{sha(path)}  {path.name}\n' for path in sorted(output.iterdir()) if not path.name.startswith('.'))
     (output / 'SHA256SUMS').write_text(sums)
 
 
@@ -148,5 +168,8 @@ if __name__ == '__main__':
     parser.add_argument('components', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('version')
+    parser.add_argument('--bundle', type=Path, help='Also write the host tar')
     args = parser.parse_args()
     package(args.components, args.output, args.version)
+    if args.bundle:
+        bundle(args.output, args.bundle)
