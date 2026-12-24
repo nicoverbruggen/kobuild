@@ -82,16 +82,47 @@ if bash "$local_release" prepare v2.0.0; then exit 1; fi
 bash "$local_release" prepare v1.0.0
 cat > git <<'SH'
 #!/bin/bash
-echo "$GITHUB_SHA"
+if [[ $1 == archive ]]; then
+    test "$2" = "--prefix=kobuild/" && test "$3" = "refs/tags/v1.0.0" || exit 1
+    COPYFILE_DISABLE=1 tar -cf - kobuild
+else
+    echo "$GITHUB_SHA"
+fi
 SH
 chmod +x git
+root=build/v1.0.0
+public=$root/public
+mkdir kobuild
+echo recipe > kobuild/README.md
+if bash "$local_release" bundle v1.0.0; then exit 1; fi
+echo notices > "$root/assets/SDK-NOTICES.txt"
+(cd "$root/assets" && shasum -a 256 SDK-NOTICES.txt >> SHA256SUMS)
+bash "$local_release" bundle v1.0.0
+test ! -e calls
+if bash "$local_release" bundle v1.0.0; then exit 1; fi
+mkdir unpack
+tar -xf "$public/kobuild-sources.tar" -C unpack
+(cd unpack/kobuild-sources && shasum -a 256 --quiet -c SHA256SUMS)
+cmp kobuild/README.md unpack/kobuild-sources/kobuild/README.md
+cmp "$root/assets/SDK-NOTICES.txt" unpack/kobuild-sources/SDK-NOTICES.txt
+cmp "$root/assets/source-sources.tar.xz" unpack/kobuild-sources/source-sources.tar.xz
 if REMOTE_SHA=other bash "$local_release" draft v1.0.0; then exit 1; fi
-touch build/v1.0.0/assets/extra
+touch "$public/extra"
 if bash "$local_release" draft v1.0.0; then exit 1; fi
-mv build/v1.0.0/assets/extra rejected
+mv "$public/extra" rejected
+mv "$public/SHA256SUMS" "$root/good"
+cp "$root/good" "$public/sha256sums"
+if bash "$local_release" draft v1.0.0; then exit 1; fi
+mv "$public/sha256sums" "$root/lowercase"
+echo bad > "$public/SHA256SUMS"
+if bash "$local_release" draft v1.0.0; then exit 1; fi
+mv "$root/good" "$public/SHA256SUMS"
 if grep -q 'gh release' calls; then exit 1; fi
 bash "$local_release" draft v1.0.0
 grep -q '^gh release create v1.0.0 .* --verify-tag --draft ' calls
+test "$(grep -o 'build/v1.0.0/public/' calls | wc -l)" -eq 5
+grep -Fq 'kobuild-Darwin-arm64.tar' "$root/notes.md"
+if grep -Eq 'KOBUILD_MANIFEST_SHA256|/assets/' "$root/notes.md" calls; then exit 1; fi
 if grep -Eq '^docker |gh release edit|--draft=false' calls; then exit 1; fi
 rm calls
 if KOBUILD_SOURCE_BUNDLES="$(printf '%064d' 0) $url" bash .github/scripts/native-assets.sh; then exit 1; fi

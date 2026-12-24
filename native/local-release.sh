@@ -4,12 +4,26 @@ set -euo pipefail
 action=${1:-}
 tag=${2:-}
 if [[ $# != 2 || ! $tag =~ ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: bash native/local-release.sh prepare|notices|draft v1.MINOR.PATCH" >&2
+    echo "Usage: bash native/local-release.sh prepare|notices|bundle|draft v1.MINOR.PATCH" >&2
     exit 2
 fi
 repo=nicoverbruggen/kobuild
 root=build/$tag
 out=$root/assets
+public=$root/public
+hosts=(kobuild-Darwin-arm64.tar kobuild-Linux-aarch64.tar kobuild-Linux-x86_64.tar)
+archives=("${hosts[@]}" kobuild-sources.tar)
+
+check_public() (
+    cd "$1"
+    export LC_ALL=C
+    # Compare directory entries, since a Mac may accept a different case.
+    printf '%s\n' SHA256SUMS "${archives[@]}" | diff -u - <(printf '%s\n' *)
+    for file in SHA256SUMS "${archives[@]}"; do test -f "$file" && test ! -L "$file" || exit 1; done
+    shasum -a 256 "${archives[@]}" | cmp - SHA256SUMS
+    tar -tf kobuild-sources.tar | grep -Fx kobuild-sources/SDK-NOTICES.txt >/dev/null
+)
+
 case $action in
     prepare)
         test ! -e "$out" || { echo "Use a fresh $out directory" >&2; exit 1; }
@@ -41,21 +55,15 @@ case $action in
             echo
             echo "Download the tar for your host and verify it against \`SHA256SUMS\`. See the [installation instructions](https://github.com/$repo/blob/$tag/README.md#install-and-build)."
             echo
-            echo "For selective installation, set \`KOBUILD_RELEASE\` to \`https://github.com/$repo/releases/download/$tag\` and \`KOBUILD_MANIFEST_SHA256\` to the digest below."
-            echo
-            echo '| Host | Manifest SHA-256 |'
+            echo '| Build host | SDK |'
             echo '| --- | --- |'
             for host in Darwin-arm64 Linux-aarch64 Linux-x86_64; do
-                printf '| %s | `%s` |\n' "$host" "$(shasum -a 256 "$out/$host-manifest.json" | cut -d' ' -f1)"
+                printf '| %s | `kobuild-%s.tar` |\n' "$host" "$host"
             done
             echo
-            echo '<details><summary>Source archives</summary>'
+            echo 'Set `KOBUILD_RELEASE` to the extracted SDK directory. Install all families with `kobuild install --all` or select individual families offline.'
             echo
-            while read -r digest url extra || [[ -n $digest ]]; do
-                [[ -n $digest ]] && printf -- '- [source-%s](%s)\n' "${url##*/}" "$url"
-            done < "$root/sources.txt"
-            echo
-            echo '</details>'
+            echo 'The separate `kobuild-sources.tar` contains third-party sources, licenses, `SDK-NOTICES.txt` and the tagged build recipes.'
         } > "$root/notes.md"
         ;;
     notices)
@@ -69,21 +77,40 @@ case $action in
             mv ../notice-sums SHA256SUMS
         )
         ;;
+    bundle)
+        test ! -e "$public" || { echo "Use a fresh $public directory" >&2; exit 1; }
+        test -s "$out/SDK-NOTICES.txt" || { echo "Run notices first" >&2; exit 1; }
+        (cd "$out" && shasum -a 256 --quiet -c SHA256SUMS)
+        work=$(mktemp -d "$root/bundle.XXXXXX")
+        trap 'rm -rf "$work"' EXIT
+        src=$work/kobuild-sources
+        mkdir "$src" "$work/public"
+        for file in "${hosts[@]}"; do cp "$out/$file" "$work/public/"; done
+        cp "$out"/{LICENSE,NOTICE,SDK-NOTICES.txt} "$root/sources.txt" "$src/"
+        while read -r digest url extra || [[ -n $digest ]]; do
+            [[ -n "$digest" ]] || continue
+            name=source-${url##*/}
+            cp "$out/$name" "$src/"
+            echo "$digest  $name"
+        done < "$root/sources.txt" > "$src/SHA256SUMS"
+        test -s "$src/SHA256SUMS"
+        (cd "$src" && shasum -a 256 LICENSE NOTICE SDK-NOTICES.txt sources.txt >> SHA256SUMS &&
+            shasum -a 256 --quiet -c SHA256SUMS)
+        git archive --prefix=kobuild/ "refs/tags/$tag" | tar -xf - -C "$src"
+        test -s "$src/kobuild/README.md" || { echo "Missing tagged checkout. Run at the repository root." >&2; exit 1; }
+        COPYFILE_DISABLE=1 tar --format ustar -cf "$work/public/kobuild-sources.tar" -C "$work" kobuild-sources
+        (cd "$work/public" && shasum -a 256 "${archives[@]}" > SHA256SUMS)
+        check_public "$work/public"
+        mv "$work/public" "$public"
+        ;;
     draft)
         sha=$(git rev-parse "refs/tags/$tag^{commit}")
         test "$sha" = "$(git rev-parse HEAD)"
         test "$sha" = "$(gh api "repos/$repo/commits/refs/tags/$tag" --jq .sha)"
-        (
-            cd "$out"
-            for file in *; do test -f "$file" && test ! -L "$file" || exit 1; done
-            shasum -a 256 --quiet -c SHA256SUMS
-            LC_ALL=C
-            for file in *; do
-                if [[ $file != SHA256SUMS ]]; then echo "$file"; fi
-            done | diff -u <(cut -c 67- SHA256SUMS) -
-        )
-        gh release create "$tag" --repo "$repo" --verify-tag --draft --title "Kobuild $tag" \
-            --notes-file "$root/notes.md" "$out"/*
+        check_public "$public"
+        version=${tag#v}
+        gh release create "$tag" --repo "$repo" --verify-tag --draft --title "kobuild ${version%.0}" \
+            --notes-file "$root/notes.md" "$public"/*
         ;;
     *) exit 2 ;;
 esac

@@ -170,7 +170,7 @@ Use the extracted Linux tar for the host CPU. On Apple Silicon with Docker Deskt
 CONTAINER_ENGINE=podman bash native/image.sh build/release readers
 ```
 
-The default tag is `localhost/kobuild:dev-readers`. Pass a third argument to override it. To skip the build, load the [Actions export](#native-ci-artifacts) and use its local tag below. For a published release, use `ghcr.io/nicoverbruggen/kobuild:readers-<tag>`. Pin the image digest in CI. Android and Linux desktop builds use separate images.
+The default tag is `localhost/kobuild:dev-readers`. Pass a third argument to override it. To skip the build, load the [Actions export](#native-ci-artifacts) and use its local tag below. Version 1.0 does not publish a reader image. Android and Linux desktop builds use separate images.
 
 Run the following from a configured Kobalt OSS checkout with the font table and dependency downloads prepared above. Use separate build directories for native and container builds. This rootless Podman example uses shared SELinux labels. The `:z` label persists on mounted files.
 
@@ -281,21 +281,13 @@ Generate the plain-text notice supplement from the six cached images and the ver
 bash native/local-release.sh notices v1.0.0
 ```
 
-[Validate the packages](#validate-a-reader-release) and test each tar on its host before tagging. Once the signed tag is on GitHub and matches your checkout, prepare the five public files in a fresh directory. Keep the individual components in the staging directory. The source inputs are already compressed.
+[Validate the packages](#validate-a-reader-release) and test each tar on its host before tagging. With the signed tag available locally, run the following command at the repository root. It assembles the three host tars, the tagged recipes and third-party sources in `kobuild-sources.tar`, and `SHA256SUMS`. It verifies the five files in a temporary directory before creating `public/`. It works offline and refuses to replace an existing `public/` directory.
 
 ```sh
-tag=v1.0.0
-root=build/$tag
-mkdir "$root/public" "$root/kobuild-sources"
-cp "$root"/assets/kobuild-*.tar "$root/public/"
-cp "$root"/assets/source-* "$root"/assets/LICENSE "$root"/assets/NOTICE "$root"/assets/SDK-NOTICES.txt "$root/sources.txt" "$root/kobuild-sources/"
-git archive --prefix=kobuild/ "$tag" | tar -xf - -C "$root/kobuild-sources"
-(cd "$root/kobuild-sources" && shasum -a 256 LICENSE NOTICE SDK-NOTICES.txt sources.txt source-* > SHA256SUMS)
-COPYFILE_DISABLE=1 tar --format ustar -cf "$root/public/kobuild-sources.tar" -C "$root" kobuild-sources
-(cd "$root/public" && shasum -a 256 *.tar > SHA256SUMS)
+bash native/local-release.sh bundle v1.0.0
 ```
 
-Replace the generated component download instructions in `notes.md` with the host downloads and a link to [Install and build](#install-and-build). Create a draft with `gh release create "$tag" --verify-tag --draft --title "kobuild 1.0" --notes-file "$root/notes.md" "$root"/public/*`. The older `native/local-release.sh draft` command uploads the full staging directory. Use only `public/` for the five-file release. Verify all five uploaded files before publishing.
+Once the tag is on GitHub and matches your checkout, review `notes.md`, then run `bash native/local-release.sh draft v1.0.0`. It checks the tag, the five filenames, the archive checksums and the presence of the notice supplement. It uploads only `public/` and leaves the release in draft. Verify all five uploaded files before publishing.
 
 #### Test without publishing
 
@@ -310,7 +302,7 @@ Test the downloaded host tar in a fresh installation. Install Kobo first, then a
 
 ### Legacy container releases
 
-For legacy `v0.*` tags, GitHub Actions builds SDKs whose recipe folders changed. Tagged releases compare against the last successful release. Each SDK publishes after its own checks pass. A release such as `v1.0.0` names every SDK, for example `ghcr.io/nicoverbruggen/kobuild:nickel-qt6-v1.0.0`. Unchanged SDKs keep their previous image digest. Stable releases also update aliases such as `nickel-qt6`. Prereleases publish versioned tags only.
+For legacy `v0.*` tags, GitHub Actions builds SDKs whose recipe folders changed. Tagged releases compare against the last successful release. Each SDK publishes after its own checks pass. A release such as `v0.8.0` names every SDK, for example `ghcr.io/nicoverbruggen/kobuild:nickel-qt6-v0.8.0`. Unchanged SDKs keep their previous image digest. Stable releases also update aliases such as `nickel-qt6`. Prereleases publish versioned tags only.
 
 Use the manual target selector to rebuild an SDK, including after changes to shared files outside the recipe folders. Select a release tag to publish that rebuild. Publishing uses `GITHUB_TOKEN` with package write access.
 
