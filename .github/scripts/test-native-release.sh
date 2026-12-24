@@ -60,6 +60,13 @@ import shutil
 fixture = runpy.run_path('native/test-release.py')['ReleaseTest']()
 fixture.setUp()
 try:
+    fixture.host_bundles(version='1.0.0')
+    local = Path('build/v1.0.0/downloads')
+    local.mkdir(parents=True)
+    for bundle in fixture.root.glob('kobuild-*.tar'):
+        shutil.copyfile(bundle, local / bundle.name)
+    fixture.doCleanups()
+    fixture.setUp()
     fixture.host_bundles()
     for bundle in fixture.root.glob('kobuild-*.tar'):
         shutil.copyfile(bundle, Path('build') / bundle.name)
@@ -68,6 +75,25 @@ finally:
 PY
 url=https://example.invalid/sources.tar.xz
 digest=$(echo test | sha256sum | cut -d' ' -f1)
+# A local SDK release can only create a draft. Do not upload unexpected files.
+local_release=native/local-release.sh
+echo "$digest $url" > build/v1.0.0/sources.txt
+if bash "$local_release" prepare v2.0.0; then exit 1; fi
+bash "$local_release" prepare v1.0.0
+cat > git <<'SH'
+#!/bin/bash
+echo "$GITHUB_SHA"
+SH
+chmod +x git
+if REMOTE_SHA=other bash "$local_release" draft v1.0.0; then exit 1; fi
+touch build/v1.0.0/assets/extra
+if bash "$local_release" draft v1.0.0; then exit 1; fi
+mv build/v1.0.0/assets/extra rejected
+if grep -q 'gh release' calls; then exit 1; fi
+bash "$local_release" draft v1.0.0
+grep -q '^gh release create v1.0.0 .* --verify-tag --draft ' calls
+if grep -Eq '^docker |gh release edit|--draft=false' calls; then exit 1; fi
+rm calls
 if KOBUILD_SOURCE_BUNDLES="$(printf '%064d' 0) $url" bash .github/scripts/native-assets.sh; then exit 1; fi
 test ! -e calls
 mv build/release-assets build/rejected

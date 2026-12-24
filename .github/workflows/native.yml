@@ -1,23 +1,6 @@
 name: Build native SDKs
 
 on:
-  push:
-    branches: [develop]
-    tags: ['v2.*']
-    paths:
-      - '.github/workflows/native.yml'
-      - '.github/scripts/native-*.sh'
-      - '.github/scripts/test-native-release.sh'
-      - '.github/scripts/release-tags.sh'
-      - 'native/**'
-      - 'android/manifest.json'
-      - 'tools/compare-packages.py'
-      - 'tools/test-compare-packages.py'
-      - 'nickel-qt5/native/**'
-      - 'tools/engine.sh'
-      - 'LICENSE'
-      - 'NOTICE'
-      - '!native/*.md'
   workflow_dispatch:
 
 permissions:
@@ -42,7 +25,7 @@ jobs:
           name: reader-inputs
           path: build/native-inputs/
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   linux-archives:
     needs: inputs
@@ -61,14 +44,13 @@ jobs:
     env:
       NATIVE_PLATFORM: ${{ matrix.platform }}
       CMAKE_BUILD_PARALLEL_LEVEL: 3
-    steps: &archive-steps
+    steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
           name: reader-inputs
           path: build/native-inputs
       - name: Install Linux build prerequisites
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build zlib1g-dev libpcre2-dev
@@ -82,15 +64,6 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 7
-
-  macos-archives:
-    needs: inputs
-    runs-on: macos-26
-    timeout-minutes: 300
-    env:
-      NATIVE_PLATFORM: Darwin-arm64
-      CMAKE_BUILD_PARALLEL_LEVEL: 2
-    steps: *archive-steps
 
   readers:
     needs: linux-archives
@@ -112,42 +85,3 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 7
-
-  publish:
-    needs: [macos-archives, readers]
-    if: >-
-      github.event_name == 'push' && github.ref_type == 'tag' &&
-      startsWith(github.ref_name, 'v2.') && vars.KOBUILD_RELEASE_TAG == github.ref_name
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: write
-      packages: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: kobuild-*
-          skip-decompress: true
-          merge-multiple: true
-          path: build
-      - name: Verify native archives, sources and reader image
-        env:
-          KOBUILD_SOURCE_BUNDLES: ${{ vars.KOBUILD_SOURCE_BUNDLES }}
-        run: bash .github/scripts/native-assets.sh
-      - uses: docker/setup-buildx-action@v4
-        if: vars.KOBUILD_IMAGE_TAG == github.ref_name
-      - uses: docker/login-action@v4
-        if: vars.KOBUILD_IMAGE_TAG == github.ref_name
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create the release draft and push images only if enabled
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KOBUILD_IMAGE_TAG: ${{ vars.KOBUILD_IMAGE_TAG }}
-          KOBUILD_RELEASE_TAG: ${{ vars.KOBUILD_RELEASE_TAG }}
-        run: bash .github/scripts/native-publish.sh
