@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 import assets
+import notices
 import release
 
 
@@ -75,6 +76,24 @@ class ReleaseTest(unittest.TestCase):
                 self.assertEqual((info.uname, info.gname), ('', ''))
                 if info.name != 'kobuild':
                     self.assertEqual(info.mode, 0o644)
+
+    def test_notice_supplement(self):
+        path = self.root / 'SDK-NOTICES.txt'
+        with self.assertRaises(ValueError):
+            notices.write_notices(path, [], {b'bad\0': ['binary']})
+        self.assertFalse(path.exists())
+        text = b'Verbatim license text.\n'
+        notices.write_notices(path, ['source-example'], {text: ['first', 'second']})
+        data = path.read_bytes()
+        self.assertEqual(data.count(text), 1)
+        self.assertIn(b'first\nsecond\n\n' + text, data)
+        self.assertIn(hashlib.sha256(text).hexdigest().encode(), data)
+        with self.assertRaises(FileExistsError):
+            notices.write_notices(path, [], {})
+
+    def test_reject_unpinned_notice_input(self):
+        with self.assertRaisesRegex(ValueError, 'pinned image'):
+            notices.image_texts('unused', 'qt5', 'wrong-image')
 
     def test_release_assets(self):
         self.host_bundles()

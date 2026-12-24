@@ -273,6 +273,12 @@ The packager writes a USTAR archive with fixed timestamps and permissions. It in
 
 Review `sources.txt`. Each line contains a SHA-256 digest and an HTTPS archive URL with a unique filename. Then run `bash native/local-release.sh prepare v1.0.0`. The script checks cached files under `sources/`, downloads missing archives, verifies all three SDKs and writes `assets/` and `notes.md`. Start with a new assets directory on each attempt. A matching checksum does not establish source completeness or redistribution rights. Check [NOTICE](NOTICE).
 
+Generate the plain-text notice supplement from the six cached images and the verified source downloads. Run this on the producer before creating a new draft. The collector uses Docker or Podman offline. It checks the input digests in all three manifests and includes the original toolchain configurations, compiler versions, license texts and package notices. Keep the system package notices with the SDK even when you download components separately.
+
+```sh
+bash native/local-release.sh notices v1.0.0
+```
+
 [Validate the packages](#validate-a-reader-release) and test each tar on its host before tagging. Review the notes. Once the signed tag is on GitHub and matches your checkout, run `bash native/local-release.sh draft v1.0.0`. The command creates a draft only. It never pushes images. Compare the draft asset list and digests with the local files, including `SHA256SUMS`. If an upload stops, inspect the draft and upload only missing files with `gh release upload`. Keep the draft private until all checks are complete.
 
 #### Test without publishing

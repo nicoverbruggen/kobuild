@@ -4,7 +4,7 @@ set -euo pipefail
 action=${1:-}
 tag=${2:-}
 if [[ $# != 2 || ! $tag =~ ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: bash native/local-release.sh prepare|draft v1.MINOR.PATCH" >&2
+    echo "Usage: bash native/local-release.sh prepare|notices|draft v1.MINOR.PATCH" >&2
     exit 2
 fi
 repo=nicoverbruggen/kobuild
@@ -57,6 +57,17 @@ case $action in
             echo
             echo '</details>'
         } > "$root/notes.md"
+        ;;
+    notices)
+        (cd "$out" && shasum -a 256 --quiet -c SHA256SUMS)
+        python3 -B native/notices.py "$out" "$out/SDK-NOTICES.txt"
+        (
+            cd "$out"
+            # Only add the new file to the verified set.
+            { cat SHA256SUMS; shasum -a 256 SDK-NOTICES.txt; } |
+                LC_ALL=C sort -k2 > ../notice-sums
+            mv ../notice-sums SHA256SUMS
+        )
         ;;
     draft)
         sha=$(git rev-parse "refs/tags/$tag^{commit}")

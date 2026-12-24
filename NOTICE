@@ -1,11 +1,18 @@
 kobuild recipes and scripts use the MIT license in LICENSE.
 
-Experimental native kits and slim images separate LLVM, Qt generators and
+Native kits and slim images separate LLVM, Qt generators and
 device inputs. Host license texts are in host/licenses and the tools-*
 directories. Each target has its own licenses directory. The source paths
 below refer to the original build images. The experimental archives do not
 include the full source trees. Verify corresponding sources and redistribution
 terms before publishing them, including the NickelTC and InkView inputs.
+
+For native releases, keep SDK-NOTICES.txt with this notice. It maps
+source downloads to the pinned inputs and includes the Clang and LLD
+notices, GCC runtime terms and build records, Ubuntu package notices
+and license texts from the Rockchip sysroot. The input package lists
+can include software outside the distributed subset. See the matching
+tag for the build recipes and Qt patches.
 
 The optional kobo-tests component uses the two pinned Kobo images.
 Each test runtime records its input library paths and Ubuntu package
