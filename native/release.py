@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
 import tarfile
 
 HERE = Path(__file__).resolve().parent
@@ -28,6 +29,14 @@ def sha(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b''):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def source_commit(root=HERE.parent):
+    # The version alone does not identify a release that was replaced.
+    def git(*args):
+        return subprocess.check_output(['git', '-C', root, *args], text=True).strip()
+    commit = git('rev-parse', 'HEAD')
+    return commit + '-modified' if git('status', '--porcelain') else commit
 
 
 def archive(output, name, files):
@@ -77,7 +86,7 @@ def bundle(folder, path):
                 tar.addfile(info, stream)
 
 
-def package(root, output, version):
+def package(root, output, version, commit):
     # Compare resolved links to the same physical root even under a symlinked TMPDIR.
     root = root.resolve()
     platform = (root / 'host/platform').read_text().strip()
@@ -150,7 +159,7 @@ def package(root, output, version):
     for name, pairs in links.items():
         components[name][name + '/shared-files'] = ''.join(sorted(pairs)).encode()
 
-    manifest = dict(schema=1, version=version, platform=platform, families=families, components={})
+    manifest = dict(schema=1, version=version, commit=commit, platform=platform, families=families, components={})
     for name, files in sorted(components.items()):
         record = archive(output, name, files)
         record['revision'] = revisions.get(name, record['sha256'])
@@ -170,6 +179,6 @@ if __name__ == '__main__':
     parser.add_argument('version')
     parser.add_argument('--bundle', type=Path, help='Also write the host tar')
     args = parser.parse_args()
-    package(args.components, args.output, args.version)
+    package(args.components, args.output, args.version, source_commit())
     if args.bundle:
         bundle(args.output, args.bundle)

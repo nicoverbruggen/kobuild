@@ -9,6 +9,7 @@ ln -s "$PWD/native" "$work/native"
 cd "$work"
 mkdir build
 export PATH="$work:$PATH" GITHUB_REPOSITORY=example/kobuild GITHUB_SHA=abc123
+unset NATIVE_VERSION
 export GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/develop KOBUILD_RELEASE_TAG=v2.0.0
 cat > gh <<'SH'
 #!/bin/bash
@@ -43,6 +44,7 @@ chmod +x gh docker curl
 publish=.github/scripts/native-publish.sh
 version=.github/scripts/native-version.sh
 [[ $(bash "$version") == 2.0.0-ci.abc123 ]]
+[[ $(NATIVE_VERSION=1.0.0 bash "$version") == 1.0.0 ]]
 if bash "$publish"; then exit 1; fi
 for tag in v0.8.0 v2.bad v2.1.0- v2.1.0/foo; do
     if GITHUB_REF=refs/tags/$tag bash "$version"; then exit 1; fi
@@ -107,6 +109,8 @@ cmp kobuild/README.md unpack/kobuild-sources/kobuild/README.md
 cmp "$root/assets/SDK-NOTICES.txt" unpack/kobuild-sources/SDK-NOTICES.txt
 cmp "$root/assets/source-sources.tar.xz" unpack/kobuild-sources/source-sources.tar.xz
 if REMOTE_SHA=other bash "$local_release" draft v1.0.0; then exit 1; fi
+if GITHUB_SHA=other bash "$local_release" draft v1.0.0 2> wrong-commit; then exit 1; fi
+grep -Fq 'was not built from v1.0.0' wrong-commit
 touch "$public/extra"
 if bash "$local_release" draft v1.0.0; then exit 1; fi
 mv "$public/extra" rejected

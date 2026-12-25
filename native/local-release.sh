@@ -108,6 +108,10 @@ case $action in
         test "$sha" = "$(git rev-parse HEAD)"
         test "$sha" = "$(gh api "repos/$repo/commits/refs/tags/$tag" --jq .sha)"
         check_public "$public"
+        for file in "${hosts[@]}"; do
+            tar -xOf "$public/$file" manifest.json | grep -F "\"commit\": \"$sha\"," >/dev/null ||
+                { echo "$file was not built from $tag" >&2; exit 1; }
+        done
         version=${tag#v}
         gh release create "$tag" --repo "$repo" --verify-tag --draft --title "kobuild ${version%.0}" \
             --notes-file "$root/notes.md" "$public"/*

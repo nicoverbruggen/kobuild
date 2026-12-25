@@ -2,6 +2,10 @@ name: Build native SDKs
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version to record, such as 1.0.0. Leave empty for a CI version.
+        default: ''
 
 permissions:
   contents: read
@@ -9,6 +13,9 @@ permissions:
 concurrency:
   group: native-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  NATIVE_VERSION: ${{ inputs.version }}
 
 jobs:
   inputs:

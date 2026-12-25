@@ -9,5 +9,5 @@ if [[ $GITHUB_REF == refs/tags/* ]]; then
     fi
     echo "${tag#v}"
 else
-    echo "2.0.0-ci.$GITHUB_SHA"
+    echo "${NATIVE_VERSION:-2.0.0-ci.$GITHUB_SHA}"
 fi

@@ -82,7 +82,7 @@ Keep the extracted directory. Set `KOBUILD_RELEASE`, `KOBUILD_HOME` and `PATH` i
 
 #### Update and build
 
-To install fewer families, replace `--all` with one or more of `kobo`, `kindle`, `pocketbook`, `android` and `kobo-tests`. Only `kobo-tests` and `--all` install the optional Kobo test runtime. To update, verify the next host tar and extract it into a new directory. Point `KOBUILD_RELEASE` and `PATH` at that directory and run `kobuild update`. The installer retains your selected families and switches `current` only after extraction and link checks succeed. Use a fresh build directory after moving or changing the SDK.
+To install fewer families, replace `--all` with one or more of `kobo`, `kindle`, `pocketbook`, `android` and `kobo-tests`. Only `kobo-tests` and `--all` install the optional Kobo test runtime. To update, verify the next host tar and extract it into a new directory. Point `KOBUILD_RELEASE` and `PATH` at that directory and run `kobuild update`. The installer retains your selected families and switches `current` only after extraction and link checks succeed. `$KOBUILD_HOME/current/commit` names the Kobuild commit that the SDK was built from. A commit that ends in `-modified` means that the checkout had other changes. Use a fresh build directory after moving or changing the SDK.
 
 The separate `kobuild-sources.tar` contains the third-party source archives, their URLs and checksums, Kobuild recipes, licenses and `SDK-NOTICES.txt`. You can build with the SDK without downloading the sources. GitHub's automatic source links contain only the repository.
 
@@ -133,7 +133,7 @@ A substitute loader cannot verify the stock Kobo Qt 5 loader. Kindle soft-float 
 
 ### Native CI artifacts
 
-[Build native SDKs](.github/workflows/native.yml) is a manual experiment. It builds two Linux archives and two reader images for testing. It does not run on a push or publish anything. Version 1.0 uses the [local release procedure](#local-sdk-releases).
+[Build native SDKs](.github/workflows/native.yml) is a manual experiment. It builds two Linux archives and two reader images for testing. It does not run on a push or publish anything. Set the `version` input to record a release version in the archives, for example `gh workflow run native.yml --ref main -f version=1.0.0`. Version 1.0 uses the [local release procedure](#local-sdk-releases).
 
 | Actions artifact | Use |
 | --- | --- |
@@ -271,7 +271,7 @@ done
 gh variable get KOBUILD_SOURCE_BUNDLES > "$root/sources.txt"
 ```
 
-The packager writes a USTAR archive with fixed timestamps and permissions. It includes only the launcher, installer, manifest, checksums and listed components. It omits host file metadata.
+Commit all changes before you run the packager. It records the current commit in each manifest. Preparation stops when the three SDKs name different commits or a modified checkout. The draft step requires the tagged commit. The packager writes a USTAR archive with fixed timestamps and permissions. It includes only the launcher, installer, manifest, checksums and listed components. It omits host file metadata.
 
 Review `sources.txt`. Each line contains a SHA-256 digest and an HTTPS archive URL with a unique filename. Then run `bash native/local-release.sh prepare v1.0.0`. The script checks cached files under `sources/`, downloads missing archives, verifies all three SDKs and writes `assets/` and `notes.md`. Start with a new assets directory on each attempt. A matching checksum does not establish source completeness or redistribution rights. Check [NOTICE](NOTICE).
 

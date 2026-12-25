@@ -57,14 +57,17 @@ def add_host(bundle, output, platform, version):
         raise ValueError(f'Checksum mismatch in {bundle.name}')
     checksums.unlink()
     shutil.copyfile(bundle, output / bundle.name)
+    return manifest['commit']
 
 
 def prepare(build, output, version):
     output.mkdir()
     for path in (HERE / 'kobuild', HERE / 'install.cmake', HERE.parent / 'LICENSE', HERE.parent / 'NOTICE'):
         shutil.copy2(path, output)
-    for platform in ('Linux-x86_64', 'Linux-aarch64', 'Darwin-arm64'):
-        add_host(build / f'kobuild-{platform}.tar', output, platform, version)
+    commits = {add_host(build / f'kobuild-{platform}.tar', output, platform, version)
+               for platform in ('Linux-x86_64', 'Linux-aarch64', 'Darwin-arm64')}
+    if len(commits) != 1 or commits.pop().endswith('-modified'):
+        raise ValueError('Expected all SDKs from the same unmodified commit')
 
 
 if __name__ == '__main__':

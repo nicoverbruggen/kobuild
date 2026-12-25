@@ -37,7 +37,7 @@ class ReleaseTest(unittest.TestCase):
         (self.parts / 'qt5/doc').mkdir()
         (self.parts / 'qt5/alias').symlink_to('doc')
         (self.parts / 'qt5/links').write_text('alias -> doc\n')
-        release.package(self.parts, self.output, '2.0.0')
+        release.package(self.parts, self.output, '2.0.0', 'abc123')
 
     def run_cli(self, *args, success=True, pin=''):
         result = subprocess.run([self.output / 'kobuild', *args], text=True,
@@ -47,11 +47,11 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stdout)
         return result.stdout
 
-    def host_bundles(self, corrupt=False, version='2.0.0'):
-        for host in ('Linux-x86_64', 'Linux-aarch64', 'Darwin-arm64'):
+    def host_bundles(self, corrupt=False, version='2.0.0', commits=('abc123',) * 3):
+        for host, commit in zip(('Linux-x86_64', 'Linux-aarch64', 'Darwin-arm64'), commits):
             (self.parts / 'host/platform').write_text(host)
             folder = self.root / host
-            release.package(self.parts, folder, version)
+            release.package(self.parts, folder, version, commit)
             if corrupt and host == 'Darwin-arm64':
                 (folder / 'host.tar.xz').write_bytes(b'bad')
             release.bundle(folder, self.root / f'kobuild-{host}.tar')
@@ -127,8 +127,38 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid archive'):
             assets.prepare(self.root, self.root / 'corrupt', '2.0.0')
 
+    def test_release_rejects_mixed_commits(self):
+        self.host_bundles(commits=('abc123', 'abc123', 'def456'))
+        with self.assertRaisesRegex(ValueError, 'same unmodified commit'):
+            assets.prepare(self.root, self.root / 'mixed', '2.0.0')
+
+    def test_release_rejects_modified_sources(self):
+        self.host_bundles(commits=('abc123-modified',) * 3)
+        with self.assertRaisesRegex(ValueError, 'same unmodified commit'):
+            assets.prepare(self.root, self.root / 'modified', '2.0.0')
+
+    def test_source_commit(self):
+        repo = self.root / 'repo'
+        repo.mkdir()
+        def git(*args):
+            subprocess.run(['git', '-C', repo, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
+                            '-c', 'commit.gpgsign=false', *args], check=True, stdout=subprocess.DEVNULL)
+        git('init', '-q')
+        (repo / 'recipe').write_text('one')
+        git('add', 'recipe')
+        git('commit', '-qm', 'test')
+        commit = release.source_commit(repo)
+        self.assertRegex(commit, '^[0-9a-f]{40}$')
+        (repo / 'recipe').write_text('two')
+        self.assertEqual(release.source_commit(repo), commit + '-modified')
+        git('checkout', '-q', 'recipe')
+        self.assertEqual(release.source_commit(repo), commit)
+        (repo / 'untracked').touch()
+        self.assertEqual(release.source_commit(repo), commit + '-modified')
+
     def test_select_and_relocate(self):
         self.run_cli('install', 'kindle')
+        self.assertEqual((self.current / 'commit').read_text(), 'abc123\n')
         self.assertFalse((self.current / 'qt5').exists())
         self.assertFalse((self.current / 'pocketbook-armhf').exists())
         self.assertEqual((self.current / 'kindle/library').read_text(), 'common')
@@ -155,7 +185,7 @@ class ReleaseTest(unittest.TestCase):
         original = self.current.resolve()
         (self.parts / 'kindle/sdk-id').write_text('changed')
         self.output = self.root / 'next'
-        release.package(self.parts, self.output, '2.0.1')
+        release.package(self.parts, self.output, '2.0.1', 'abc123')
         archive = self.output / 'kindle.tar.xz'
         data = archive.read_bytes()
         archive.write_bytes(b'bad')
@@ -173,23 +203,23 @@ class ReleaseTest(unittest.TestCase):
     def test_reproducible(self):
         second = self.root / 'second'
         (self.parts / 'kindle/library').touch()
-        release.package(self.parts, second, '2.0.0')
+        release.package(self.parts, second, '2.0.0', 'abc123')
         self.assertEqual((self.output / 'SHA256SUMS').read_bytes(), (second / 'SHA256SUMS').read_bytes())
 
     def test_symlinked_component_root(self):
         alias = self.root / 'alias'
         alias.symlink_to(self.parts, target_is_directory=True)
         other = self.root / 'other'
-        release.package(alias, other, '2.0.0')
+        release.package(alias, other, '2.0.0', 'abc123')
         self.assertEqual((self.output / 'SHA256SUMS').read_bytes(), (other / 'SHA256SUMS').read_bytes())
         (self.parts / 'qt5/outside').symlink_to('../../release')
         with self.assertRaisesRegex(ValueError, 'Invalid link'):
-            release.package(alias, self.root / 'invalid', '2.0.0')
+            release.package(alias, self.root / 'invalid', '2.0.0', 'abc123')
 
     def test_different_modes_are_not_shared(self):
         (self.parts / 'kindle/library').chmod(0o444)
         self.output = self.root / 'modes'
-        release.package(self.parts, self.output, '2.0.1')
+        release.package(self.parts, self.output, '2.0.1', 'abc123')
         self.run_cli('install', 'kindle', 'pocketbook')
         first = self.current / 'kindle/library'
         second = self.current / 'pocketbook-armhf/library'
