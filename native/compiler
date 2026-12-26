@@ -13,7 +13,8 @@ case "${1:-}" in
         done ;;
 esac
 driver=clang
-includes=(-isystem "$arm/lib/clang/20/include" -isystem "$root/usr/include")
+# Keep the compiler and sysroot headers after caller -I and -isystem paths.
+includes=(-idirafter "$arm/lib/clang/20/include" -idirafter "$root/usr/include")
 if [[ ${KOBUILD_KOBO:-0} == 1 ]]; then
     # Apply the Clang exceptions from the Kobo syntax check after -Wall.
     case $0 in
