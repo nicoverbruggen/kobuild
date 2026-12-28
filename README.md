@@ -298,7 +298,7 @@ python3 -B native/test-release.py
 bash .github/scripts/test-native-release.sh
 ```
 
-Test the downloaded host tar in a fresh installation. Install Kobo first, then add Kindle and PocketBook. Repeat `kobuild update` and check that it fetches zero component bytes. Move the installation, update `KOBUILD_HOME` and run `bash .github/scripts/native-probes.sh` from the matching Kobuild checkout. This verifies component checksums, all three sets of Qt generators, eight case-sensitive Netfilter header pairs and the float ABI for each of the six targets.
+Test the downloaded host tar in a fresh installation. Install Kobo first, then add Kindle and PocketBook. Repeat `kobuild update` and check that it fetches zero component bytes. Move the installation, update `KOBUILD_HOME` and run `bash .github/scripts/native-probes.sh` from the matching Kobuild checkout. This verifies component checksums, all three sets of Qt generators, eight case-sensitive Netfilter header pairs and the float ABI for each of the six targets. On PocketBook armhf, it also checks that C and C++ use the libjpeg headers supplied with `-isystem` before the SDK headers.
 
 ### Legacy container releases
 

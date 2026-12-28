@@ -3,8 +3,9 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p "$root/build"
-probe=$(mktemp "$root/build/arm-probe.XXXXXX")
-trap 'rm -f "$probe"' EXIT
+work=$(mktemp -d "$root/build/arm-probe.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+probe=$work/probe
 cd "$KOBUILD_HOME/current"
 for sums in */SHA256SUMS; do
     (cd "${sums%/*}" && shasum -a 256 --quiet -c SHA256SUMS)
@@ -22,6 +23,21 @@ for target in qt5 qt6 kindle kindle-softfp pocketbook pocketbook-armhf; do
     else
         # Exercise the C driver with the system Bash, including macOS 3.2.
         echo '#include <stddef.h>' | /bin/bash "$target/bin/cc" -O2 -x c -fsyntax-only -
+    fi
+    if [[ $target == pocketbook-armhf ]]; then
+        # CMake passes imported libjpeg headers with -isystem. The Rockchip
+        # sysroot also has jconfig.h, but for JPEG v8 instead of v6b.
+        echo '#define JPEG_LIB_VERSION 62' > "$work/jconfig.h"
+        for language in c c++; do
+            compiler=$driver
+            if [[ $language == c ]]; then compiler=$target/bin/cc; fi
+            "$compiler" -O2 -isystem "$work" -x "$language" -fsyntax-only - <<'EOF'
+#include <jconfig.h>
+#if JPEG_LIB_VERSION != 62
+#error "PocketBook sysroot headers shadow the caller's libjpeg headers"
+#endif
+EOF
+        done
     fi
     case "$target" in kindle-softfp|pocketbook) abi=0x5000200 ;; *) abi=0x5000400 ;; esac
     echo "Checking all eight Netfilter header pairs and linking $target"
