@@ -62,13 +62,14 @@ import shutil
 fixture = runpy.run_path('native/test-release.py')['ReleaseTest']()
 fixture.setUp()
 try:
-    fixture.host_bundles(version='1.0.0')
-    local = Path('build/v1.0.0/downloads')
-    local.mkdir(parents=True)
-    for bundle in fixture.root.glob('kobuild-*.tar'):
-        shutil.copyfile(bundle, local / bundle.name)
-    fixture.doCleanups()
-    fixture.setUp()
+    for version in ('1.0.0', '1.0.0-rc.2'):
+        fixture.host_bundles(version=version)
+        local = Path(f'build/v{version}/downloads')
+        local.mkdir(parents=True)
+        for bundle in fixture.root.glob('kobuild-*.tar'):
+            shutil.copyfile(bundle, local / bundle.name)
+        fixture.doCleanups()
+        fixture.setUp()
     fixture.host_bundles()
     for bundle in fixture.root.glob('kobuild-*.tar'):
         shutil.copyfile(bundle, Path('build') / bundle.name)
@@ -85,7 +86,7 @@ bash "$local_release" prepare v1.0.0
 cat > git <<'SH'
 #!/bin/bash
 if [[ $1 == archive ]]; then
-    test "$2" = "--prefix=kobuild/" && test "$3" = "refs/tags/v1.0.0" || exit 1
+    test "$2" = "--prefix=kobuild/" && test "$3" = "refs/tags/${EXPECTED_TAG:-v1.0.0}" || exit 1
     COPYFILE_DISABLE=1 tar -cf - kobuild
 else
     echo "$GITHUB_SHA"
@@ -128,6 +129,18 @@ test "$(grep -o 'build/v1.0.0/public/' calls | wc -l)" -eq 5
 grep -Fq 'kobuild-Darwin-arm64.tar' "$root/notes.md"
 if grep -Eq 'KOBUILD_MANIFEST_SHA256|/assets/' "$root/notes.md" calls; then exit 1; fi
 if grep -Eq '^docker |gh release edit|--draft=false' calls; then exit 1; fi
+if grep -q -- '--prerelease' calls; then exit 1; fi
+rm calls
+# Exercise the v1 draft path separately from the v2 image publisher.
+rc=v1.0.0-rc.2
+cp "$root/sources.txt" "build/$rc/sources.txt"
+bash "$local_release" prepare "$rc"
+echo notices > "build/$rc/assets/SDK-NOTICES.txt"
+(cd "build/$rc/assets" && shasum -a 256 SDK-NOTICES.txt >> SHA256SUMS)
+EXPECTED_TAG="$rc" bash "$local_release" bundle "$rc"
+bash "$local_release" draft "$rc"
+grep -F "gh release create $rc " calls | grep -Fq -- '--verify-tag --draft --prerelease --latest=false'
+if grep -q 'gh release edit' calls; then exit 1; fi
 rm calls
 if KOBUILD_SOURCE_BUNDLES="$(printf '%064d' 0) $url" bash .github/scripts/native-assets.sh; then exit 1; fi
 test ! -e calls

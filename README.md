@@ -54,13 +54,13 @@ The installer uses Bash and CMake 3.22 or later. Set `KOBUILD_HOME` to an absolu
 
 #### Install from a host tar
 
-Download `SHA256SUMS` and **one SDK** from [kobuild 1.0](https://github.com/nicoverbruggen/kobuild/releases/tag/v1.0.0). Choose the computer that runs the build. Every SDK supports all six reader targets.
+Open [Releases](https://github.com/nicoverbruggen/kobuild/releases) and choose the version you want. Download `SHA256SUMS` and **one SDK** from that release’s assets. For a release candidate such as `v1.0.0-rc.2`, use the files attached to that exact tag. Choose the computer that runs the build. Every SDK supports all six reader targets.
 
 | Build host | Download |
 | --- | --- |
-| Apple Silicon | [kobuild-Darwin-arm64.tar](https://github.com/nicoverbruggen/kobuild/releases/download/v1.0.0/kobuild-Darwin-arm64.tar) |
-| Linux ARM64 | [kobuild-Linux-aarch64.tar](https://github.com/nicoverbruggen/kobuild/releases/download/v1.0.0/kobuild-Linux-aarch64.tar) |
-| Linux AMD64 | [kobuild-Linux-x86_64.tar](https://github.com/nicoverbruggen/kobuild/releases/download/v1.0.0/kobuild-Linux-x86_64.tar) |
+| Apple Silicon | `kobuild-Darwin-arm64.tar` |
+| Linux ARM64 | `kobuild-Linux-aarch64.tar` |
+| Linux AMD64 | `kobuild-Linux-x86_64.tar` |
 
 Start in the directory that contains both files. This example verifies the download and installs all families offline.
 
@@ -259,7 +259,7 @@ An explicit `QT_ANDROID_ARM64_PATH` takes precedence. Unset it to use the prepar
 
 Version 1.0 has no release CI. Use an Apple Silicon Mac with the [build prerequisites](#build-native-tools-from-source), GitHub CLI and access to the pinned SDK images. Prepare the host components as described in [Prepare a local release](#prepare-a-local-release). Build LLVM and the three sets of Qt generators on the matching host or reuse verified components built from the same recipes. On a Mac, use Linux virtual machines or containers for Linux tools. AMD64 needs emulation on Apple Silicon. Keep the host directories separate. Linux uses system tar. Do not copy the Mac link to `host/bin/tar` into a Linux Qt 5 kit.
 
-Run the following commands at the repository root. Start with one prepared component directory per host under `build/v1.0.0`. Keep the release version, tag and directory name in sync.
+Run the following commands at the repository root. Start with one prepared component directory per host under `build/v1.0.0`. Keep the release version, tag and directory name in sync. For a release candidate, use a numbered suffix such as `v1.0.0-rc.2` throughout. The draft is then marked as a prerelease.
 
 ```sh
 set -e

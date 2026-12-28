@@ -3,8 +3,8 @@
 set -euo pipefail
 action=${1:-}
 tag=${2:-}
-if [[ $# != 2 || ! $tag =~ ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: bash native/local-release.sh prepare|notices|bundle|draft v1.MINOR.PATCH" >&2
+if [[ $# != 2 || ! $tag =~ ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]; then
+    echo "Usage: bash native/local-release.sh prepare|notices|bundle|draft v1.MINOR.PATCH[-rc.N]" >&2
     exit 2
 fi
 repo=nicoverbruggen/kobuild
@@ -113,7 +113,9 @@ case $action in
                 { echo "$file was not built from $tag" >&2; exit 1; }
         done
         version=${tag#v}
-        gh release create "$tag" --repo "$repo" --verify-tag --draft --title "kobuild ${version%.0}" \
+        flags=(--verify-tag --draft)
+        if [[ $tag == *-rc.* ]]; then flags+=(--prerelease --latest=false); fi
+        gh release create "$tag" --repo "$repo" "${flags[@]}" --title "kobuild ${version%.0}" \
             --notes-file "$root/notes.md" "$public"/*
         ;;
     *) exit 2 ;;
